@@ -24,6 +24,10 @@ STEP 1 - VERIFY: for each finding, read the code at file:line with 20-30 lines o
 Classify it as CONFIRMED (real issue), FALSE POSITIVE (does not exist or is already handled) or
 UNRELATED (real, but in code this change neither touches nor needs). Do not use UNRELATED for code
 the change touches. UNRELATED findings are not fixed: they become backlog items.
+Classify by the code, not by who raised it: a reviewer reporting an issue does not bring that
+code into scope, and an issue already logged as [backlog] stays backlog unless it is in code the
+change touches. A finding that spans both is split: CONFIRMED for the part in the changed code,
+UNRELATED for the rest (e.g. a test gap in a new function and in an old one beside it).
 
 STEP 2 - FIX every confirmed finding, including missing tests.
 
