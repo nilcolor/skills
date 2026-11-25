@@ -62,9 +62,13 @@ Copilot's plan mode and its session `plan.md` are not used for drive plans.
 - `SKILL_DIR`: the base directory named in the skill context header.
 - revdiff launcher, the first that exists:
   - `~/.copilot/skills/revdiff/scripts/launch-revdiff.sh`
-  - a plugin copy:
-    `find ~/.copilot/installed-plugins -path '*/skills/revdiff/scripts/launch-revdiff.sh' 2>/dev/null | sort | head -1`
-    (empty output = none). Not a shell glob: zsh aborts on a glob with no match.
+  - the installed plugin's copy. Its directory is `installed-plugins/<marketplace>/revdiff`
+    (empty output = not installed):
+    `find -L ~/.copilot/installed-plugins -mindepth 2 -maxdepth 2 -type d -name revdiff 2>/dev/null | sort | head -1`
+    In it, the first existing of `skills/revdiff/scripts/launch-revdiff.sh` and
+    `.claude-plugin/skills/revdiff/scripts/launch-revdiff.sh`. Never search deeper: the package
+    also ships a copy for another harness under `plugins/`. Not a shell glob: zsh aborts on a
+    glob with no match.
 - Backlog skill: a skill named `backlog`.
 - Plannotator integration: `copilot plugin list 2>/dev/null | grep -qi plannotator`; when it is
   missing, suggest installing Plannotator's Copilot plugin.
