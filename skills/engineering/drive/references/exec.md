@@ -92,6 +92,8 @@ Every step must be safe to repeat, because a resumed run may redo it.
    `backlog:` lines of fixer reports, and record them as described in `backlog.md`. When they go
    into the plan's `## Backlog items` section and the plan is committed, commit that change
    (`<TICKET>: record backlog items`, or the repository's style). Skip items already recorded.
+   Never drop a `[backlog]` line because a later fixer reports it fixed; record it, noting what
+   was fixed.
 
 1. **Archive the plan.** `plan:` in the Setup block never changes. If `archive:` is empty, set
    it to `<plan's directory>/completed/<plan file name>` first; always use that recorded value.

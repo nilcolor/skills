@@ -70,9 +70,11 @@ approve, stop. Never put the drive plan itself into `ExitPlanMode`.
 - `SKILL_DIR`: the "Base directory for this skill" path shown when the skill loads.
 - revdiff launcher, the first that exists:
   - `~/.claude/skills/revdiff/scripts/launch-revdiff.sh`
-  - the newest `~/.claude/plugins/cache/*/revdiff/*/.claude-plugin/skills/revdiff/scripts/launch-revdiff.sh`
-    (`printf '%s\n' <glob> | sort -V | tail -1`; not `ls`, whose color codes can corrupt the
-    path)
+  - the installed plugin's copy, `<installPath>/.claude-plugin/skills/revdiff/scripts/launch-revdiff.sh`,
+    with `installPath` from the plugin registry (empty output = not installed):
+    `jq -r '[.plugins | to_entries[] | select(.key | startswith("revdiff@")) | .value[0].installPath] | first // empty' ~/.claude/plugins/installed_plugins.json 2>/dev/null`
+    Do not scan `~/.claude/plugins/cache`: it keeps stale versions, and other plugins can carry
+    their own copies.
 - Backlog skill: a skill named `backlog`, or a plugin skill ending in `:backlog` (e.g.
   `workflow:backlog`).
 - Plannotator integration: `claude plugin list 2>/dev/null | grep -qi plannotator`; when it is
