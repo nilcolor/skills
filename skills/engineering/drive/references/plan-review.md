@@ -9,7 +9,7 @@ Run one critic subagent (sync) with this prompt, with the placeholders filled in
 ```
 Critique the implementation plan at PLAN_PATH for the repository at REPO_ROOT. Read-only: do not
 modify any files. Read the plan, the repository instruction files (AGENTS.md, CLAUDE.md,
-.github/copilot-instructions.md, README) and the code the plan touches. Check:
+GEMINI.md, .github/copilot-instructions.md, .agents/rules/, README) and the code the plan touches. Check:
 - problem definition: is the goal clear and correct?
 - solution correctness: wrong assumptions about existing code, missing steps, wiring gaps
 - scope creep and over-engineering

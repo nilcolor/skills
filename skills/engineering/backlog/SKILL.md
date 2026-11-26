@@ -25,6 +25,9 @@ first:
   them across several questions rather than truncating.
 - **GitHub Copilot CLI** — `ask_user`: the question in `message`, the choices as an `enum` field in
   `requestedSchema` with the recommendation as its `default`.
+- **Antigravity CLI** — `ask_question`: the choices as `options`, the recommended one first, prefixed
+  with `(Recommended) `. Yes/no questions go through it too, despite the tool's advice to ask those in
+  plain text.
 
 The question UI can cover output printed just above it, so the question text itself names the item and
 carries the one-line reason for its recommendation.

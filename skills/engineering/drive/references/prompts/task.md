@@ -17,7 +17,8 @@ Read the plan. Find the FIRST "### Task <n>:" section that still has "[ ]" check
 Complete ALL checkboxes of that ONE section, then STOP. Never start the next section.
 
 Decisions: never ask. Decide in this order: the plan's intent → the repository's rules
-(AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, .github/instructions/, linters) → the pattern of the
+(AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, .github/instructions/,
+.agents/rules/, linters) → the pattern of the
 surrounding code → the smallest reversible option.
 
 Checkboxes you cannot complete (manual testing, deployment, external systems): mark them

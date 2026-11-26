@@ -10,12 +10,13 @@ move to `docs/plans/completed/`.
 
 ## Harness
 
-drive runs in GitHub Copilot CLI and in Claude Code. Before anything else, read the adapter for
+drive runs in GitHub Copilot CLI, Claude Code and Antigravity CLI. Before anything else, read the adapter for
 the harness you are in, chosen by the tools you have:
 
 - an `ask_user` tool → `references/harness/copilot.md`
 - an `AskUserQuestion` tool → `references/harness/claude-code.md`
-- neither → say drive does not support this harness, and stop.
+- an `ask_question` tool → `references/harness/antigravity.md`
+- none of these → say drive does not support this harness, and stop.
 
 The rest of the skill uses these terms; the adapter says how each one is done:
 
@@ -30,8 +31,9 @@ The rest of the skill uses these terms; the adapter says how each one is done:
 - **Todo list** — the harness's session todo/task list, if it has one.
 - **Unattended run** — nobody answers questions: the adapter says how to recognize one and
   whether the handoff can switch to one.
-- **Repo instruction files** — whichever exist of `AGENTS.md`, `CLAUDE.md`,
-  `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`, plus the README.
+- **Repo instruction files** — whichever exist of `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`,
+  `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`,
+  `.agents/rules/*.md`, plus the README.
 
 ## Skill files
 
@@ -42,7 +44,7 @@ Load a reference only when its phase starts:
 
 | File | Used for |
 |---|---|
-| `references/harness/{copilot,claude-code}.md` | how the terms above work in each harness |
+| `references/harness/{copilot,claude-code,antigravity}.md` | how the terms above work in each harness |
 | `references/interview.md` | context gathering, ticket lookup, question rounds, approaches |
 | `references/plan-format.md` | plan template and file/branch naming |
 | `references/plan-review.md` | AI critique, review tool selection, review loop |
