@@ -16,6 +16,7 @@ skills/<category>/<skill>/SKILL.md
 
 - **GitHub Copilot CLI**
 - **Claude Code**
+- **Antigravity CLI** (`agy`)
 
 A skill picks its harness at load time and reads the matching adapter under
 `references/harness/`. Anywhere else it says it is unsupported and stops.
@@ -29,10 +30,11 @@ the same source, so `git pull` is the whole update.
 git clone https://github.com/nilcolor/skills.git ~/code/skills
 cd ~/code/skills
 
-mkdir -p ~/.copilot/skills ~/.claude/skills
+mkdir -p ~/.copilot/skills ~/.claude/skills ~/.gemini/config/skills
 for s in drive backlog; do
-  ln -s "$PWD/skills/engineering/$s" ~/.copilot/skills/$s   # GitHub Copilot CLI
-  ln -s "$PWD/skills/engineering/$s" ~/.claude/skills/$s    # Claude Code
+  ln -s "$PWD/skills/engineering/$s" ~/.copilot/skills/$s          # GitHub Copilot CLI
+  ln -s "$PWD/skills/engineering/$s" ~/.claude/skills/$s           # Claude Code
+  ln -s "$PWD/skills/engineering/$s" ~/.gemini/config/skills/$s    # Antigravity CLI
 done
 ```
 
@@ -40,6 +42,9 @@ Check they loaded:
 
 - Copilot: `copilot skill list | grep -E '^  (drive|backlog) -'`
 - Claude Code: `/drive` and `/backlog` show up in the slash-command list.
+- Antigravity: `agy -p 'Do not call tools. Quote your Available skills entries for drive and backlog.'`
+  If a plugin also lists a `backlog` (agy shows plugin skills under their bare name), drive
+  ignores it and uses the one outside `plugins/`.
 
 If you used older planning skills that cover the same ground, disable them so "plan this
 feature" doesn't trigger two skills (Copilot: `copilot skill disable <name>`).
@@ -58,7 +63,7 @@ drive uses these when it finds them and falls back quietly when it doesn't:
 
 | Integration | Used for | Without it |
 |---|---|---|
-| revdiff (skill or plugin) | plan review in a TUI overlay, with rolling rounds | next tool in line |
+| revdiff (skill or plugin; in Antigravity, the skill at `~/.gemini/config/skills/revdiff`) | plan review in a TUI overlay, with rolling rounds | next tool in line |
 | Plannotator | plan review in the browser | built-in form |
 | `twg` / `twg-jira` skills | fetching a ticket's summary and acceptance criteria | asks you for the summary |
 | the `backlog` skill (this repo) | recording unrelated findings as `docs/backlog/` files, left uncommitted | they go into the plan's `## Backlog items` section |
@@ -76,8 +81,8 @@ All questions are asked before exec starts; exec itself asks nothing.
 
 - **Copilot**: the handoff can switch to autopilot. Run `/allow-all` first, because autopilot
   denies every permission prompt.
-- **Claude Code**: exec runs in the session. Pick a permission mode that allows edits and
-  commands (shift+tab), or prompts will pause it.
+- **Claude Code** and **Antigravity**: exec runs in the session. Pick a permission mode that
+  allows edits and commands (shift+tab), or prompts will pause it.
 
 ### Plans and branches
 
