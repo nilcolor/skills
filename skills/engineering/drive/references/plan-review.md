@@ -32,8 +32,8 @@ Use the first one available, in this order. Skip a tool that is not installed wi
 
 | Tool | Available when | Guide |
 |---|---|---|
-| **revdiff** | `command -v revdiff` succeeds and the revdiff skill's launcher is found (`review-tools/revdiff.md`) | `review-tools/revdiff.md` |
 | **Plannotator** | `command -v plannotator` succeeds | `review-tools/plannotator.md` |
+| **revdiff** | `command -v revdiff` succeeds and the revdiff skill's launcher is found (`review-tools/revdiff.md`) | `review-tools/revdiff.md` |
 | **Built-in form** | always | `review-tools/form.md` |
 
 If the user asks for a specific tool, use it if it is installed. Load only the chosen tool's guide.

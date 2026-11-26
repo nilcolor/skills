@@ -63,8 +63,8 @@ drive uses these when it finds them and falls back quietly when it doesn't:
 
 | Integration | Used for | Without it |
 |---|---|---|
-| revdiff (skill or plugin; in Antigravity, the skill at `~/.gemini/config/skills/revdiff`) | plan review in a TUI overlay, with rolling rounds | next tool in line |
-| Plannotator | plan review in the browser | built-in form |
+| Plannotator | plan review in the browser (first choice) | revdiff, else the built-in form |
+| revdiff (skill or plugin; in Antigravity, the skill at `~/.gemini/config/skills/revdiff`) | plan review in a TUI overlay, with rolling rounds | built-in form |
 | `twg` / `twg-jira` skills | fetching a ticket's summary and acceptance criteria | asks you for the summary |
 | the `backlog` skill (this repo) | recording unrelated findings as `docs/backlog/` files, left uncommitted | they go into the plan's `## Backlog items` section |
 
