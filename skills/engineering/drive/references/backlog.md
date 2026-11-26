@@ -36,5 +36,7 @@ Skip an item that is already recorded (same place, same problem).
 - **Planning** (discovery, question rounds, AI critique, user review): record items as you find
   them. If the plan file does not exist yet, keep them and add them when you write it.
 - **Exec**: subagents never record items themselves. They append `- [backlog] <item text>` lines to
-  the progress log. At completion the orchestrator records every `[backlog]` line as described
-  above, before archiving the plan (see `exec.md`).
+  the progress log. At completion the orchestrator records every `[backlog]` line (see `exec.md`).
+  A backlog skill may ask questions, and exec asks nothing until it has reported: in an
+  unattended run the items go into the plan's `## Backlog items` section, never to the skill; in
+  an interactive session they go to the skill only after the final report.

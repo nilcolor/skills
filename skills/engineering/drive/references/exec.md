@@ -89,8 +89,9 @@ repository's style), and the same `PLAN_COMMIT_RULE` as the task subagents.
 Every step must be safe to repeat, because a resumed run may redo it.
 
 0. **Record backlog items.** Collect every `[backlog]` line from the progress log, plus the
-   `backlog:` lines of fixer reports, and record them as described in `backlog.md`. When they go
-   into the plan's `## Backlog items` section and the plan is committed, commit that change
+   `backlog:` lines of fixer reports. With a backlog skill in an interactive session, hold them
+   for step 4. Otherwise add them to the plan's `## Backlog items` section now. When they go
+   into that section and the plan is committed, commit that change
    (`<TICKET>: record backlog items`, or the repository's style). Skip items already recorded.
    Never drop a `[backlog]` line because a later fixer reports it fixed; record it, noting what
    was fixed.
@@ -117,14 +118,17 @@ Every step must be safe to repeat, because a resumed run may redo it.
    - `gh pr create --draft --base <default_branch> --head <branch> --title "<TICKET>: <plan title>" --body-file <file>`
      (without a ticket, the title is just the plan title).
    - If push or PR creation fails, report the error and continue. Never force-push.
-3. Set `phase: done`.
-4. **Report** to the user:
+3. **Report** to the user:
    - tasks completed, and per review phase: clean / fixed N / issues left
    - `git log --oneline BASE_REF..HEAD` and `git diff --shortstat BASE_REF...HEAD`
    - **Decisions made autonomously** and **Deviations from the plan**: every `[decision]` and
      `[deviation]` line from the log
-   - **Backlog items**: their titles and where they were recorded
+   - **Backlog items**: their titles and where they were recorded, or that they go to the
+     backlog skill next
    - where the plan is now, the PR URL, the worktree path (remove later with
      `git worktree remove .worktrees/<dir>`), and any stash created during setup
+4. **Hand held backlog items to the backlog skill** (step 0), as described in `backlog.md`. Its
+   questions come after the report, so the run itself asked nothing.
+5. Set `phase: done`.
 
 No rebase and no squash: the user does that separately if needed.

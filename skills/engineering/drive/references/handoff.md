@@ -13,7 +13,8 @@ Gather these without asking:
   `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`; else ask.
 - `CURRENT`: `git branch --show-current`.
 - `DIRTY`: `git status --porcelain`, ignoring the plan file itself.
-- `CAN_PR`: `origin` exists and `gh auth status` succeeds.
+- `CAN_PR`: `gh repo view --json url` succeeds. It fails when `gh` is not logged in and when
+  `origin` is not a repository `gh` can reach (e.g. a local path), where a PR cannot be opened.
 - `PLAN_MSG`: `<TICKET>: add <topic> implementation plan` with a ticket, otherwise the same in
   the repository's commit style (`git log --oneline -10`).
 
@@ -84,7 +85,8 @@ that is currently checked out (stay in place instead); `abort` stops here.
 
 ## 5. Start exec
 
-- `mode = here` → do what the adapter's *Unattended runs* says to do before exec (if anything),
-  then continue with `exec.md` now.
+- `mode = here` → when the adapter's *Unattended runs* has a line to say before exec, say it now,
+  before reading `exec.md`; it is the user's last chance to change permissions. Then continue
+  with `exec.md`.
 - the unattended handoff → follow the adapter's handoff steps. Exec runs best unattended; the
   switch happens only now because setup needed this session.

@@ -58,7 +58,9 @@ STEP 3 - COMMIT THE WORK (before touching the plan's checkboxes):
 STEP 4 - CHECK THE BOXES: only after STEP 3 succeeded (or was skipped), change "[ ]" to "[x]" in
 the plan for every item you completed in this section. Then: PLAN_COMMIT_RULE
 (If the plan is committed: `git commit --amend --no-edit -- <plan>` when STEP 3 made a commit,
-otherwise `git commit -m "<message>" -- <plan>`.)
+otherwise `git commit -m "<message>" -- <plan>`, with a message per COMMIT_RULE that says only
+the plan changed, e.g. "check off task <n> in the plan": it must not describe work the task did
+not commit.)
 If this task was already done and committed by an earlier interrupted attempt, verify it, then
 just check the boxes.
 
