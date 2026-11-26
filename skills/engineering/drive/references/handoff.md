@@ -85,7 +85,8 @@ that is currently checked out (stay in place instead); `abort` stops here.
 
 ## 5. Start exec
 
-- `mode = here` → do what the adapter's *Unattended runs* says to do before exec (if anything),
-  then continue with `exec.md` now.
+- `mode = here` → when the adapter's *Unattended runs* has a line to say before exec, say it now,
+  before reading `exec.md`; it is the user's last chance to change permissions. Then continue
+  with `exec.md`.
 - the unattended handoff → follow the adapter's handoff steps. Exec runs best unattended; the
   switch happens only now because setup needed this session.
