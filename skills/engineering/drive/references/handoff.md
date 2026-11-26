@@ -13,7 +13,8 @@ Gather these without asking:
   `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`; else ask.
 - `CURRENT`: `git branch --show-current`.
 - `DIRTY`: `git status --porcelain`, ignoring the plan file itself.
-- `CAN_PR`: `origin` exists and `gh auth status` succeeds.
+- `CAN_PR`: `gh repo view --json url` succeeds. It fails when `gh` is not logged in and when
+  `origin` is not a repository `gh` can reach (e.g. a local path), where a PR cannot be opened.
 - `PLAN_MSG`: `<TICKET>: add <topic> implementation plan` with a ticket, otherwise the same in
   the repository's commit style (`git log --oneline -10`).
 
