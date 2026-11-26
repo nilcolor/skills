@@ -21,8 +21,10 @@ Compact, but enough to pick up later without this session:
 
 ## Where it goes
 
-1. If a backlog skill is available in this session (adapter: *Skill files* gives its name), use
-   it to create each item (pass the item text above), and note the created reference.
+1. If the `backlog` skill is available in this session (a skill named exactly `backlog`; a
+   plugin's `<plugin>:backlog` is a different skill and is never used), hand it the items (the
+   text above). It writes them to `docs/backlog/` in the current checkout without asking, never
+   commits them, and reports the files. Keep that list for the final report.
 2. Otherwise, add the item to the plan's `## Backlog items` section (create the section at the end
    of the plan, after Post-Completion). Use bullets only, no checkboxes and no `### ` headings, so
    exec never mistakes an item for a task.
@@ -36,7 +38,6 @@ Skip an item that is already recorded (same place, same problem).
 - **Planning** (discovery, question rounds, AI critique, user review): record items as you find
   them. If the plan file does not exist yet, keep them and add them when you write it.
 - **Exec**: subagents never record items themselves. They append `- [backlog] <item text>` lines to
-  the progress log. At completion the orchestrator records every `[backlog]` line (see `exec.md`).
-  A backlog skill may ask questions, and exec asks nothing until it has reported: in an
-  unattended run the items go into the plan's `## Backlog items` section, never to the skill; in
-  an interactive session they go to the skill only after the final report.
+  the progress log. At completion the orchestrator records every open `[backlog]` line as
+  described above, before archiving the plan (see `exec.md`). A line whose issue a later fixer
+  fixed is not recorded; it goes into the final report as fixed.

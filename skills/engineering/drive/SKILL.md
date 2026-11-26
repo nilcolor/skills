@@ -106,6 +106,6 @@ Infer the track from the user's words. **Ask** only when it is genuinely ambiguo
 - **The harness's own plan mode and plan files are not drive plans** (adapter: *Plan mode*). The
   repo plan file is the only plan.
 - **Unrelated findings become backlog items** (`backlog.md`): an issue that is not part of the
-  current work is never fixed in passing and never dropped. It goes to a backlog skill if one is
-  available, else to the plan's `## Backlog items` section.
+  current work is never fixed in passing and never dropped. It goes to the `backlog` skill if it
+  is available, else to the plan's `## Backlog items` section.
 - **Never edit this skill's own files** while running it.

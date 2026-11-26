@@ -10,6 +10,7 @@ skills/<category>/<skill>/SKILL.md
 | Skill | Category | What it does |
 |---|---|---|
 | [`drive`](skills/engineering/drive/SKILL.md) | engineering | Plan → plan review → execute with subagents and multi-phase code review. Also resumes a plan, reviews code (branch, PR, uncommitted changes) and investigates issues. |
+| [`backlog`](skills/engineering/backlog/SKILL.md) | engineering | Deferred-work items in `docs/backlog/`, one file per item: add, list, triage, fix or drop. drive files its out-of-scope findings here. |
 
 ## Supported harnesses
 
@@ -28,19 +29,17 @@ the same source, so `git pull` is the whole update.
 git clone https://github.com/nilcolor/skills.git ~/code/skills
 cd ~/code/skills
 
-# GitHub Copilot CLI
-mkdir -p ~/.copilot/skills
-ln -s "$PWD/skills/engineering/drive" ~/.copilot/skills/drive
-
-# Claude Code
-mkdir -p ~/.claude/skills
-ln -s "$PWD/skills/engineering/drive" ~/.claude/skills/drive
+mkdir -p ~/.copilot/skills ~/.claude/skills
+for s in drive backlog; do
+  ln -s "$PWD/skills/engineering/$s" ~/.copilot/skills/$s   # GitHub Copilot CLI
+  ln -s "$PWD/skills/engineering/$s" ~/.claude/skills/$s    # Claude Code
+done
 ```
 
-Check it loaded:
+Check they loaded:
 
-- Copilot: `copilot skill list | grep '^  drive -'`
-- Claude Code: `/drive` shows up in the slash-command list.
+- Copilot: `copilot skill list | grep -E '^  (drive|backlog) -'`
+- Claude Code: `/drive` and `/backlog` show up in the slash-command list.
 
 If you used older planning skills that cover the same ground, disable them so "plan this
 feature" doesn't trigger two skills (Copilot: `copilot skill disable <name>`).
@@ -62,7 +61,7 @@ drive uses these when it finds them and falls back quietly when it doesn't:
 | revdiff (skill or plugin) | plan review in a TUI overlay, with rolling rounds | next tool in line |
 | Plannotator | plan review in the browser | built-in form |
 | `twg` / `twg-jira` skills | fetching a ticket's summary and acceptance criteria | asks you for the summary |
-| a `backlog` skill | recording unrelated findings | they go into the plan's `## Backlog items` section |
+| the `backlog` skill (this repo) | recording unrelated findings as `docs/backlog/` files, left uncommitted | they go into the plan's `## Backlog items` section |
 
 ### Usage
 
@@ -96,7 +95,22 @@ Exec fans out to many subagents: task workers, six parallel reviewers, fixers, r
 small change (four tasks, ~30 lines) ran about 6½ minutes and ~300 AI credits in Copilot. Expect
 real tickets to cost more.
 
+## backlog
+
+| You say | What happens |
+|---|---|
+| `/backlog` | lists the items, `worth: yes` first, and offers to fix or drop one |
+| `/backlog <slug>` | briefs one item and asks fix or drop |
+| `/backlog --all` | walks every item to a decision, one at a time |
+| "add to backlog: …" | writes the item, without asking |
+
+New items are written in the current checkout and never committed: they show up as untracked
+files, so you decide where they land. The skill commits only when you ask. A fix deletes its item
+in the same commit.
+
 ## Contributing
 
 `main` is protected: branch, open a PR. Keep the skill core harness-neutral; anything specific
 to one harness (tool names, agent types, paths) goes in that harness's adapter.
+
+Third-party material and its licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -12,7 +12,8 @@ Gather these without asking:
 - `DEFAULT`: `git symbolic-ref --quiet --short refs/remotes/origin/HEAD` minus `origin/`; else
   `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`; else ask.
 - `CURRENT`: `git branch --show-current`.
-- `DIRTY`: `git status --porcelain`, ignoring the plan file itself.
+- `DIRTY`: `git status --porcelain`, ignoring the plan file itself and `docs/backlog/` (backlog
+  items stay uncommitted on purpose, and drive never stages them).
 - `CAN_PR`: `gh repo view --json url` succeeds. It fails when `gh` is not logged in and when
   `origin` is not a repository `gh` can reach (e.g. a local path), where a PR cannot be opened.
 - `PLAN_MSG`: `<TICKET>: add <topic> implementation plan` with a ticket, otherwise the same in
@@ -51,9 +52,10 @@ that is currently checked out (stay in place instead); `abort` stops here.
 1. Save a copy of the plan: `cp "$PLAN" "$LOG_DIR/$STEM.plan.md"` (`LOG_DIR` is defined in
    `exec.md`; `mkdir -p` it).
 2. `dirty = stash` → from the repository root,
-   `git stash push -u -m "drive: $STEM" -- . ':(exclude)<plan path relative to the root>'`.
+   `git stash push -u -m "drive: $STEM" -- . ':(exclude)<plan path relative to the root>' ':(exclude)docs/backlog'`.
    The plan stays out of the stash: otherwise a later `git stash pop` collides with the restored
-   plan and only half-applies. Tell the user the stash name.
+   plan and only half-applies. Backlog items stay out too, so they remain visible. Tell the user
+   the stash name.
 3. Branch, with `<dir>` = branch name with `/` replaced by `-`. For a fresh base, run
    `git fetch origin DEFAULT` first; `BASE` = `origin/DEFAULT`, or `DEFAULT` (say so) if there
    is no `origin` or the fetch fails.
