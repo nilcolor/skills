@@ -54,9 +54,9 @@ interactive session has no autopilot switch, so exec runs in the session.
 Handoff `mode` field: `here` — "Implement now, in this session (recommended)", `later` — "Keep
 the plan for later". Default `here`.
 
-Before exec starts, say in one line that exec asks nothing, and permission prompts will still
-pause it unless the session's permission mode allows edits and commands (shift+tab cycles the
-modes).
+Before exec starts, unless the session's permission mode already allows edits and commands
+(auto, bypass permissions), say in one line that exec asks nothing, and permission prompts will
+still pause it (shift+tab cycles the modes).
 
 ## Plan mode
 
@@ -75,7 +75,5 @@ approve, stop. Never put the drive plan itself into `ExitPlanMode`.
     `jq -r '[.plugins | to_entries[] | select(.key | startswith("revdiff@")) | .value[0].installPath] | first // empty' ~/.claude/plugins/installed_plugins.json 2>/dev/null`
     Do not scan `~/.claude/plugins/cache`: it keeps stale versions, and other plugins can carry
     their own copies.
-- Backlog skill: a skill named `backlog`, or a plugin skill ending in `:backlog` (e.g.
-  `workflow:backlog`).
 - Plannotator integration: `claude plugin list 2>/dev/null | grep -qi plannotator`; when it is
   missing, suggest installing Plannotator's Claude Code plugin.

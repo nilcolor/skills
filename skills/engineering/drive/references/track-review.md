@@ -12,6 +12,9 @@ Infer it from the request. Ask only if unclear.
 | **PR** — a number or URL | `gh pr diff <n>` (correct base, works for forks; no checkout). For full files at the PR head: `git fetch origin pull/<n>/head:refs/drive/pr-<n>`, then `git show refs/drive/pr-<n>:<path>`. If that fetch fails, reviewers use the diff only — never local files — and the report says the review was diff-only. | `gh pr view <n> --json title,body,baseRefName,headRefName,url` |
 | **uncommitted** — only the local changes: "my changes", "what I have locally" | `git diff HEAD` plus untracked files from `git status --porcelain` | the user's description |
 
+Untracked files under `docs/backlog/` are backlog items left uncommitted on purpose, not part of the
+change: leave them out of the review.
+
 If the request has a ticket key, fetch it as described in `interview.md` and add it to `CONTEXT`.
 
 ## 2. Review
