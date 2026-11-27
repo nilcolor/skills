@@ -48,9 +48,12 @@ but has no network.
 ## Blocking command
 
 `OUT="$(mktemp "${TMPDIR:-/tmp}/drive-out-XXXXXX")"`, then run
-`<command> > "$OUT" 2> "$OUT.err"; echo "DRIVE_EXIT=$?" >> "$OUT"` with `run_command` and
-`WaitMsBeforeAsync` 10000. It moves to the background as a task. Stop calling tools until its
-completion notification, then read `$OUT` (stdout, then the `DRIVE_EXIT=` line) and `$OUT.err`.
+`<command> > "$OUT" 2> "$OUT.err"; echo "DRIVE_EXIT=$?" >> "$OUT"` with `run_command`,
+`WaitMsBeforeAsync` 10000 and `BypassSandbox: true`. Always bypass the sandbox here, despite the
+general preference for it: inside it a review tool cannot open the browser, write its own state
+under `~`, or reach the terminal's socket, and the round half-works. It moves to the background
+as a task; `$OUT.err` already holds its stderr. Stop calling tools until its completion
+notification, then read `$OUT` (stdout, then the `DRIVE_EXIT=` line) and `$OUT.err`.
 Never start a second instance while one runs; `manage_task` with `status` says whether it still
 does. Delete both files afterwards.
 
