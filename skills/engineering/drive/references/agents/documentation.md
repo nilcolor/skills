@@ -17,7 +17,7 @@ Skip:
 - Bug fixes that restore documented behavior
 - Test additions and code style changes
 
-## Agent instructions (AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, .github/instructions/)
+## Agent instructions (AGENTS.md, CLAUDE.md, GEMINI.md, .github/copilot-instructions.md, .github/instructions/, .agents/rules/)
 
 Check whether the changes require updates to the repository's agent instruction files.
 

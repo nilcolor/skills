@@ -9,7 +9,7 @@ Run one critic subagent (sync) with this prompt, with the placeholders filled in
 ```
 Critique the implementation plan at PLAN_PATH for the repository at REPO_ROOT. Read-only: do not
 modify any files. Read the plan, the repository instruction files (AGENTS.md, CLAUDE.md,
-.github/copilot-instructions.md, README) and the code the plan touches. Check:
+GEMINI.md, .github/copilot-instructions.md, .agents/rules/, README) and the code the plan touches. Check:
 - problem definition: is the goal clear and correct?
 - solution correctness: wrong assumptions about existing code, missing steps, wiring gaps
 - scope creep and over-engineering
@@ -32,8 +32,8 @@ Use the first one available, in this order. Skip a tool that is not installed wi
 
 | Tool | Available when | Guide |
 |---|---|---|
-| **revdiff** | `command -v revdiff` succeeds and the revdiff skill's launcher is found (`review-tools/revdiff.md`) | `review-tools/revdiff.md` |
 | **Plannotator** | `command -v plannotator` succeeds | `review-tools/plannotator.md` |
+| **revdiff** | `command -v revdiff` succeeds and the revdiff skill's launcher is found (`review-tools/revdiff.md`) | `review-tools/revdiff.md` |
 | **Built-in form** | always | `review-tools/form.md` |
 
 If the user asks for a specific tool, use it if it is installed. Load only the chosen tool's guide.

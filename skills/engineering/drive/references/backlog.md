@@ -22,7 +22,8 @@ Compact, but enough to pick up later without this session:
 ## Where it goes
 
 1. If the `backlog` skill is available in this session (a skill named exactly `backlog`; a
-   plugin's `<plugin>:backlog` is a different skill and is never used), hand it the items (the
+   plugin's `<plugin>:backlog` is a different skill and is never used; where the harness lists
+   plugin skills under their bare name, the adapter's *Skill files* says which entry it is), hand it the items (the
    text above). It writes them to `docs/backlog/` in the current checkout without asking, never
    commits them, and reports the files. Keep that list for the final report.
 2. Otherwise, add the item to the plan's `## Backlog items` section (create the section at the end

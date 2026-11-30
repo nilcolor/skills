@@ -36,7 +36,8 @@ Spawn with the `Agent` tool. Do not pass `model`: subagents use the session's mo
 
 ## Blocking command
 
-Run it with the Bash tool and `run_in_background: true`, appending `; echo "DRIVE_EXIT=$?"` so
+Run it with the Bash tool, `run_in_background: true` and `timeout: 7200000` (a review can
+outlast the default limit for background commands), appending `; echo "DRIVE_EXIT=$?"` so
 the output records the exit code. Wait for the completion notification (do not poll or sleep),
 then read the output file named in the tool result: stdout, then the `DRIVE_EXIT=` line. Never
 start a second instance while one runs.
@@ -75,5 +76,6 @@ approve, stop. Never put the drive plan itself into `ExitPlanMode`.
     `jq -r '[.plugins | to_entries[] | select(.key | startswith("revdiff@")) | .value[0].installPath] | first // empty' ~/.claude/plugins/installed_plugins.json 2>/dev/null`
     Do not scan `~/.claude/plugins/cache`: it keeps stale versions, and other plugins can carry
     their own copies.
-- Plannotator integration: `claude plugin list 2>/dev/null | grep -qi plannotator`; when it is
-  missing, suggest installing Plannotator's Claude Code plugin.
+- Plannotator integration: a `plannotator` skill is available in this session, or
+  `claude plugin list 2>/dev/null | grep -qi plannotator` succeeds. With neither, suggest
+  installing Plannotator.

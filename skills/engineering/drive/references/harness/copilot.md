@@ -69,5 +69,6 @@ Copilot's plan mode and its session `plan.md` are not used for drive plans.
     `.claude-plugin/skills/revdiff/scripts/launch-revdiff.sh`. Never search deeper: the package
     also ships a copy for another harness under `plugins/`. Not a shell glob: zsh aborts on a
     glob with no match.
-- Plannotator integration: `copilot plugin list 2>/dev/null | grep -qi plannotator`; when it is
-  missing, suggest installing Plannotator's Copilot plugin.
+- Plannotator integration: a `plannotator` skill is available in this session, or
+  `copilot plugin list 2>/dev/null | grep -qi plannotator` succeeds. With neither, suggest
+  installing Plannotator.

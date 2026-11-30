@@ -2,8 +2,9 @@ Review code for style consistency, convention adherence, and code smells.
 
 ## Project Convention Check
 
-1. Read the repository's instruction files (`AGENTS.md`, `CLAUDE.md`,
-   `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`) and any style
+1. Read the repository's instruction files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`,
+   `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`,
+   `.agents/rules/*.md`) and any style
    guides they reference
 2. Check linter configuration present in the repository
 3. Check whether the changed code follows the established conventions
