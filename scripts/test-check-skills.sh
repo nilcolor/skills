@@ -6,9 +6,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd "$script_dir/.." && pwd)
 checker="$script_dir/check-skills.sh"
 
-# Fixtures live inside the repo (outside skills/) and are removed on exit.
-work="$repo_root/.test-check-skills.$$"
-mkdir -p "$work"
+work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 passed=0
