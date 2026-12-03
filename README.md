@@ -124,4 +124,6 @@ is lowercase letters, digits and single hyphens, ≤64 characters and matches th
 non-empty `description` of ≤1024 bytes. Its tests are in `scripts/test-check-skills.sh`. The
 `check-skills` workflow runs both, plus shellcheck, on every PR.
 
-Third-party material and its licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+## License
+
+[MIT](LICENSE). Third-party material and its licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
