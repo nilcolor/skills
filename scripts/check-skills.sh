@@ -26,18 +26,37 @@ max_description=1024
 errors=0
 checked=0
 
+# escape_data <string>: GitHub workflow-command encoding for a message.
+escape_data() {
+  local s=${1//[%]/%25}
+  s=${s//$'\r'/%0D}
+  s=${s//$'\n'/%0A}
+  printf '%s' "$s"
+}
+
+# escape_property <string>: GitHub workflow-command encoding for a property value.
+escape_property() {
+  local s
+  s=$(escape_data "$1")
+  s=${s//:/%3A}
+  s=${s//,/%2C}
+  printf '%s' "$s"
+}
+
 # report <path> <message>
 report() {
   printf '%s: %s\n' "$1" "$2" >&2
   if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-    local msg=${2//[%]/%25}
-    printf '::error file=%s::%s\n' "$1" "$msg"
+    printf '::error file=%s::%s\n' "$(escape_property "$1")" "$(escape_data "$2")"
   fi
   errors=$((errors + 1))
 }
 
 # Prints six lines: status (ok|noopen|unclosed), has_name, name, has_description,
 # description, description length in bytes.
+# A top-level value may continue on indented or blank lines up to the next
+# column-0 line (plain, quoted and block scalars); continuation lines are
+# trimmed and joined with single spaces.
 parse_frontmatter() {
   awk '
     function trim(s) {
@@ -45,7 +64,24 @@ parse_frontmatter() {
       sub(/[ \t]+$/, "", s)
       return s
     }
-    function unquote(s) {
+    # Drops a trailing " # comment": after the closing quote of a quoted
+    # value, or after whitespace in a plain one.
+    function strip_comment(s,    q, p, i) {
+      s = trim(s)
+      q = substr(s, 1, 1)
+      if (q == "\"" || q == "\047") {
+        p = 0
+        for (i = length(s); i > 1; i--) {
+          if (substr(s, i, 1) == q) { p = i; break }
+        }
+        if (p && substr(s, p + 1) ~ /^[ \t]*(#.*)?$/) s = substr(s, 1, p)
+        return s
+      }
+      if (s ~ /^#/) return ""
+      sub(/[ \t]+#.*$/, "", s)
+      return s
+    }
+    function unquote(s,    q) {
       s = trim(s)
       if (length(s) >= 2) {
         q = substr(s, 1, 1)
@@ -55,7 +91,16 @@ parse_frontmatter() {
       }
       return s
     }
-    BEGIN { status = "noopen"; block = 0 }
+    # Stores the value collected for the current key.
+    function finish(    v) {
+      if (key == "") return
+      v = block ? raw : unquote(strip_comment(raw))
+      if (key == "name") name = v
+      else description = v
+      key = ""
+      block = 0
+    }
+    BEGIN { status = "noopen"; key = ""; block = 0 }
     { sub(/\r$/, "") }
     NR == 1 {
       if ($0 != "---") exit
@@ -63,32 +108,32 @@ parse_frontmatter() {
       next
     }
     $0 == "---" { status = "ok"; exit }
-    block {
-      if ($0 ~ /^[ \t]/ || $0 ~ /^[ \t]*$/) {
+    /^[ \t]/ || /^$/ {
+      if (key != "") {
         line = trim($0)
-        if (line != "") description = (description == "" ? line : description " " line)
-        next
+        if (line != "") raw = (raw == "" ? line : raw " " line)
       }
-      block = 0
+      next
     }
+    { finish() }
     /^name:/ {
       has_name = 1
-      name = unquote(substr($0, 6))
+      key = "name"
+      raw = substr($0, 6)
       next
     }
     /^description:/ {
       has_description = 1
-      value = trim(substr($0, 13))
-      if (value ~ /^[>|][-+]?$/) {
+      key = "description"
+      raw = substr($0, 13)
+      if (strip_comment(raw) ~ /^[>|][-+]?$/) {
         block = 1
-        description = ""
-      } else {
-        block = 0
-        description = unquote(value)
+        raw = ""
       }
       next
     }
     END {
+      finish()
       print status
       print has_name + 0
       print name
