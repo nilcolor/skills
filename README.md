@@ -118,4 +118,8 @@ in the same commit.
 `main` is protected: branch, open a PR. Keep the skill core harness-neutral; anything specific
 to one harness (tool names, agent types, paths) goes in that harness's adapter.
 
+Run `scripts/check-skills.sh` before opening a PR: it checks every `SKILL.md`'s frontmatter
+(`name` matches the directory, `description` present and ≤1024 bytes). Its tests are in
+`scripts/test-check-skills.sh`. The `check-skills` workflow runs both, plus shellcheck, on every PR.
+
 Third-party material and its licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
