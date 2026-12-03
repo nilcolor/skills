@@ -18,4 +18,5 @@ jobs:
       - name: test checker
         run: bash scripts/test-check-skills.sh
       - name: check skills
+        if: success() || failure()
         run: bash scripts/check-skills.sh
