@@ -56,9 +56,14 @@ Put a round in ONE **ask** form, one field per question, keyed `Q1`, `Q2`, … i
   ➡️ <recommended answer>
   ```
 
-  Word each question so that "yes" accepts the recommendation.
-- Use a boolean (default `true`) for "accept recommendation?" questions and an enum (default =
-  recommendation) when there are distinct options. Freeform answers are the user's decision.
+  The title is a topic (`PDF detection`), never a what/which/how question. A boolean's body is
+  the concrete proposal and ends in a question that "yes" answers by accepting it
+  (`… inline parts included. Go with this?`).
+- Use an enum (default = recommendation) when there are concrete alternatives, even if one is
+  clearly better: `Type or extension | Type only | Extension only`, not "Type or extension?
+  Yes/No". Use a boolean (default `true`) only when the alternative is "something else, the user
+  says what". One decision per question: split a proposal that bundles two. Freeform answers
+  are the user's decision.
 
 Number questions continuously across rounds (Q1…Q5, then Q6…). After each round, recompute the
 frontier and ask the next round. Stop when the frontier is empty: every branch visited, nothing

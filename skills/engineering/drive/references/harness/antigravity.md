@@ -10,7 +10,9 @@ one question per field, in field order:
 - `question`: the field's full question, standing on its own (for an interview round, the
   `Q<n>` text including the recommendation).
 - `enum` → one option per value, the default first, prefixed with `(Recommended) `.
-- `boolean` → options `Yes` and `No`, the default first, prefixed with `(Recommended) `.
+- `boolean` → options `Yes — <what yes does>` and `No — <what no does>`, a few words each, the
+  default first, prefixed with `(Recommended) `. `No` with no specific alternative becomes
+  `No — I'll say what instead`.
 - `string` → the default as the first option, prefixed with `(Recommended) `, plus the most
   likely alternative (e.g. the current branch); other values come in through "Other". A free-text
   field with no default (e.g. comments) is not a question of its own: the user types it as

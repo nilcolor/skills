@@ -9,7 +9,9 @@ always pick "Other" and type an answer; that is their decision. Map each field t
   `Q<n>` text including the recommendation). `header`: at most 12 characters, e.g. `Q3 scope`
   or the field name.
 - `enum` → one option per value, the default first with ` (Recommended)` appended to its label.
-- `boolean` → options `Yes` and `No`, the default first with ` (Recommended)`.
+- `boolean` → options `Yes` and `No`, the default first with ` (Recommended)`. Each option's
+  `description` says what that answer does in a few words: `Yes` restates the proposal, `No`
+  says what happens instead, or "Pick Other to say what instead" when nothing specific does.
 - `string` → the default as the first option with ` (Recommended)`, plus the most likely
   alternative (e.g. the current branch); other values come in through "Other". A free-text
   field with no default (e.g. comments) is not a question of its own: the user types it as

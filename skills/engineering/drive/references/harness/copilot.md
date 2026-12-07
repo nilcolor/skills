@@ -6,7 +6,9 @@ One form = ONE `ask_user` call:
 
 - `message`: the question text (for an interview round, all numbered questions).
 - `requestedSchema`: one property per field, in order. `enum` → `enum` + `default`;
-  `boolean` → `type: boolean` + `default`; `string` → `type: string` + `default`.
+  `boolean` → `type: boolean` + `default`; `string` → `type: string` + `default`. Every property
+  gets a `title` (for an interview round, `Q<n> <topic>`); a boolean also gets a `description`
+  saying what `true` does in a few words.
 
 ## Subagents
 
