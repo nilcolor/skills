@@ -16,7 +16,7 @@ Spawn with the `task` tool.
 |---|---|
 | worker | `general-purpose` |
 | explorer | `explore` |
-| critic | `rubber-duck` |
+| critic | `rubber-duck`; if it fails because no complementary model is available, rerun the same prompt with `general-purpose` and say so in one line |
 | reviewer | `code-review`, prompt = preamble + role file |
 | security reviewer | `security-review`, prompt = preamble only (the agent has its own security instructions) |
 
