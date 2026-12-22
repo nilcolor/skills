@@ -14,9 +14,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh skills/*/*/scripts/*.sh
       - name: test checker
         run: bash scripts/test-check-skills.sh
+      - name: test drive's event script
+        if: success() || failure()
+        run: bash scripts/test-drive-event.sh
+      - name: test drive's dashboard
+        if: success() || failure()
+        run: python3 scripts/test-drive-dash.py
       - name: check skills
         if: success() || failure()
         run: bash scripts/check-skills.sh

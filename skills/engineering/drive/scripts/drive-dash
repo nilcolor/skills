@@ -1,0 +1,832 @@
+#!/usr/bin/env python3
+"""Live view of drive exec runs, built from the files drive writes. Read-only.
+
+Usage: drive-dash [--port N] [--open] [PATH ...]    serve the page on 127.0.0.1
+       drive-dash --json [PATH ...]                 print all runs and exit
+
+PATH is a repository or a directory with repositories below it. Default: the current repository,
+else the current directory.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+STAGES = ["plan", "handoff", "tasks", "review-1", "review-2", "review-3", "completion", "done"]
+PHASES = STAGES[2:]
+QUIET_AFTER = 10 * 60
+SCAN_DEPTH = 6
+SCAN_SKIP = {"node_modules", "vendor"}
+GIT_TIMEOUT = 5
+MAX_COMMITS = 200
+MAX_CHANGED = 50
+RESCAN_EVERY = 60
+CACHE_FOR = 1
+DEFAULT_PORT = 4711
+PAGE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "drive-dash.html")
+
+
+# --- reading ---------------------------------------------------------------------------------
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except (OSError, ValueError):
+        return None
+
+
+def mtime(path):
+    try:
+        return os.stat(path).st_mtime
+    except (OSError, ValueError):
+        return None
+
+
+def git(cwd, *args):
+    """stdout of a read-only git command, or None if it fails or takes too long."""
+    try:
+        done = subprocess.run(
+            ["git", "--no-optional-locks", "-C", cwd, *args],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=GIT_TIMEOUT,
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8", "replace")
+
+
+# --- parsing ---------------------------------------------------------------------------------
+
+TASK_LOG_RE = re.compile(r"^### task (\d+(?:\.\d+)*)\b:?\s*(.*)$", re.I)
+REVIEW_LOG_RE = re.compile(r"^### (?:fixer: *)?(review-[123])(?: round (\d+))?\s*$", re.I)
+NOTE_RE = re.compile(r"^\s*- \[(decision|deviation|blocked|backlog)\]\s*(.*)$")
+TASK_PLAN_RE = re.compile(r"^### Task (\d+(?:\.\d+)*):\s*(.*)$", re.I)
+BLOCKED_TASK_RE = re.compile(r"^task (\d+(?:\.\d+)*):", re.I)
+CHECKBOX_RE = re.compile(r"^\s*[-*] \[([ xX])\]\s*(.*)$")
+
+
+def parse_log(text):
+    """Setup values, the Log's sections and its tagged notes.
+
+    blocked has (note, whether it names its task, whether a later section follows) per blocked note.
+    """
+    setup, sections, notes, blocked = {}, [], [], []
+    part, section = None, None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            part = line[3:].strip().lower()
+        elif part == "setup":
+            key, colon, value = line.partition(":")
+            if colon and key.startswith("- "):
+                setup.setdefault(key[2:].strip(), value.strip())
+        elif part == "log":
+            task, review = TASK_LOG_RE.match(line), REVIEW_LOG_RE.match(line)
+            if task:
+                section = {"kind": "task", "task": task.group(1), "title": task.group(2)}
+                sections.append(section)
+            elif review:
+                section = {
+                    "kind": "review",
+                    "phase": review.group(1).lower(),
+                    "round": int(review.group(2) or 1),
+                    "fixer": "fixer" in line.lower(),
+                }
+                sections.append(section)
+            elif line.startswith("### "):
+                section = None
+            else:
+                note = NOTE_RE.match(line)
+                if note:
+                    where = {k: section[k] for k in ("task", "phase", "round") if k in section} if section else {}
+                    notes.append(dict(where, tag=note.group(1), text=note.group(2)))
+                    if note.group(1) == "blocked":
+                        # Written without a heading of its own, so the section above can be another task's.
+                        named = BLOCKED_TASK_RE.match(note.group(2))
+                        if named:
+                            notes[-1].update(task=named.group(1), text=note.group(2)[named.end():].strip())
+                        blocked.append((notes[-1], bool(named), len(sections)))
+    blocked = [(note, named, len(sections) > position) for note, named, position in blocked]
+    return {"setup": setup, "sections": sections, "notes": notes, "blocked": blocked}
+
+
+def parse_plan(text):
+    title, tasks, task, fenced = None, [], None, False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif fenced:
+            continue
+        elif line.startswith("# ") and title is None:
+            title = line[2:].strip()
+        elif line.startswith("## ") or line.startswith("### "):
+            heading = TASK_PLAN_RE.match(line)
+            task = None
+            if heading:
+                task = {"id": heading.group(1), "title": heading.group(2).strip(), "items": []}
+                tasks.append(task)
+        elif task is not None:
+            box = CHECKBOX_RE.match(line)
+            if box:
+                task["items"].append({"done": box.group(1) != " ", "text": box.group(2)})
+    return {"title": title, "tasks": tasks}
+
+
+def parse_events(text):
+    """Events in file order. Lines that are cut short or not ours are skipped."""
+    events = []
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+            stamp = datetime.strptime(event["ts"], "%Y-%m-%dT%H:%M:%SZ")
+            event["ts"] = stamp.replace(tzinfo=timezone.utc).timestamp()
+            valid = all(type(event[k]) is t for k, t in EVENT_FIELDS[event["event"]].items()) and valid_reviewers(event)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if valid and event.get("phase", "tasks") in PHASES and isinstance(event.get("task", ""), str):
+            events.append(event)
+    return events
+
+
+def valid_reviewers(event):
+    names = event.get("reviewers", [])
+    results = event.get("results", {}).values()
+    return all(type(n) is str for n in names) and all(
+        r is None or (type(r) is list and len(r) == 3 and all(type(n) is int for n in r)) for r in results
+    )
+
+
+EVENT_FIELDS = {
+    "phase": {"phase": str},
+    "resume": {},
+    "task": {"task": str, "attempt": int},
+    "review": {"round": int, "reviewers": list},
+    "findings": {"critical": int, "major": int, "minor": int, "results": dict},
+    "fixer": {},
+    "stopped": {},
+}
+
+
+# --- timeline --------------------------------------------------------------------------------
+
+
+class Timeline:
+    """Turns events into segments. Most events have no matching end: the next one ends them."""
+
+    def __init__(self, events):
+        self.segments = []
+        self.phase = None
+        self.round = 1
+        self.stopped = None
+        self.current = None  # the running task, review or fixer segment, once settled
+        self._stage = self._item = None
+        for event in events:
+            self.stopped = None
+            getattr(self, "_on_" + event["event"])(event)
+
+    def _open(self, kind, event, **fields):
+        segment = dict(fields, kind=kind, phase=self.phase, start=event["ts"], end=None, interrupted=False)
+        self.segments.append(segment)
+        return segment
+
+    def _close(self, segment, event):
+        if segment and segment["end"] is None and not segment["interrupted"]:
+            segment["end"] = max(event["ts"], segment["start"])
+
+    def _on_phase(self, event):
+        self._close(self._item, event)
+        self._close(self._stage, event)
+        self.phase, self.round, self._item, self._stage = event["phase"], 1, None, None
+        if self.phase != "done":
+            self._stage = self._open("stage", event)
+
+    def _expect_phase(self, event, matches, phase):
+        """A task or review event says which phase it is in, even if the phase call was missed."""
+        if not matches(self.phase or ""):
+            self._on_phase({"ts": event["ts"], "phase": phase})
+
+    def _expect_review(self, event):
+        self._expect_phase(event, lambda p: p.startswith("review-"), "review-1")
+
+    def _on_resume(self, event):
+        # Whatever is still open died at an unknown moment, so it gets no duration.
+        for segment in (self._item, self._stage):
+            if segment and segment["end"] is None:
+                segment["interrupted"] = True
+        self._item = None
+        if self.phase and self.phase != "done":
+            self._stage = self._open("stage", event)
+
+    def _on_task(self, event):
+        self._expect_phase(event, lambda p: p == "tasks", "tasks")
+        self._close(self._item, event)
+        self._item = self._open("task", event, task=event["task"], attempt=event["attempt"])
+
+    def _on_review(self, event):
+        self._expect_review(event)
+        self._close(self._item, event)
+        self.round = event["round"]
+        self._item = self._open(
+            "review", event, round=self.round, reviewers=event["reviewers"], findings=None, results={}
+        )
+
+    def _on_findings(self, event):
+        self._expect_review(event)
+        counts = {k: event[k] for k in ("critical", "major", "minor")}
+        counts["failed"] = sum(result is None for result in event["results"].values())
+        if not self._item or self._item["kind"] != "review":
+            # The review call was missed. After a fixer these are the next round's findings.
+            self.round += bool(self._item and self._item["kind"] == "fixer")
+            self._close(self._item, event)
+            self._item = self._open("review", event, round=self.round, reviewers=list(event["results"]))
+        self._item["findings"] = counts
+        self._item["results"] = event["results"]
+        self._close(self._item, event)
+
+    def _on_fixer(self, event):
+        self._expect_review(event)
+        self._close(self._item, event)
+        self._item = self._open("fixer", event, round=self.round)
+
+    def _on_stopped(self, event):
+        self._close(self._item, event)
+        self._close(self._stage, event)
+        self._item = None
+        self.stopped = event
+
+    def settle(self, phase, done_tasks, now):
+        """Give the segments that are really running a duration up to now, and mark every other open
+        one as interrupted: its closing event is missing, so nobody knows when it ended.
+
+        phase is the log's phase: line, done_tasks the ids whose boxes are all checked.
+        """
+        running = phase == self.phase and phase != "done" and not self.stopped
+        for segment in self.segments:
+            if segment["end"] is None and not segment["interrupted"]:
+                is_open = segment is self._stage or segment is self._item
+                live = running and is_open and segment.get("task") not in done_tasks
+                segment["interrupted"] = not live
+                if live and segment is self._item:
+                    self.current = segment
+            segment["seconds"] = None if segment["interrupted"] else max(0, (segment["end"] or now) - segment["start"])
+
+
+def seconds(segments):
+    """Total known time, or None when there is nothing to add up."""
+    known = [s["seconds"] for s in segments if s["seconds"] is not None]
+    return round(sum(known)) if known else None
+
+
+# --- the model -------------------------------------------------------------------------------
+
+
+def load_plan(log_path, setup, sections):
+    """The plan and where it was found. exec moves it to archive: and a branch switch can hide both."""
+    saved = log_path[: -len(".progress.md")] + ".plan.md"
+    for source, path in (("plan", setup.get("plan")), ("archive", setup.get("archive")), ("saved", saved)):
+        text = read_text(path) if path else None
+        if text is not None:
+            return dict(parse_plan(text), path=path, source=source)
+    tasks = {s["task"]: {"id": s["task"], "title": s["title"], "items": []} for s in sections if s["kind"] == "task"}
+    return {"title": None, "tasks": list(tasks.values()), "path": None, "source": None}
+
+
+def build_attempts(segments, current, finished, reasons):
+    """One entry per worker that was started on a task."""
+    attempts = []
+    for index, segment in enumerate(segments):
+        followed = index + 1 < len(segments)
+        if segment is current:
+            state = "running"
+        elif segment["interrupted"]:
+            state = "unknown"
+        elif followed or not finished:
+            state = "failed"
+        else:
+            state = "done"
+        attempts.append({"attempt": segment["attempt"], "state": state, "seconds": segment["seconds"], "reason": None})
+    failed = [a for a in attempts if a["state"] == "failed"]
+    # Every failed worker logs its reason, in order. With one missing it is unclear whose is whose.
+    if len(reasons) >= len(failed):
+        for attempt, reason in zip(failed, reasons):
+            attempt["reason"] = reason
+    return attempts
+
+
+def boxes_count(plan):
+    """The saved copy predates exec, so its boxes say nothing."""
+    return plan["source"] in ("plan", "archive")
+
+
+def finished_tasks(plan, log, phase):
+    logged = {s["task"] for s in log["sections"] if s["kind"] == "task"}
+    blocked = {n["task"] for n in log["notes"] if n["tag"] == "blocked" and "task" in n}
+
+    def is_done(item):
+        # Like exec, which looks for the first section with an open box.
+        if boxes_count(plan):
+            return all(box["done"] for box in item["items"])
+        return item["id"] in logged - blocked
+
+    return {item["id"] for item in plan["tasks"] if phase != "tasks" or is_done(item)}
+
+
+def build_tasks(plan, log, timeline, phase, finished):
+    show_boxes = boxes_count(plan)
+    tasks = []
+
+    def blocked_texts(task_id):
+        return [n["text"] for n in log["notes"] if n["tag"] == "blocked" and n.get("task") == task_id]
+
+    current = timeline.current
+    for item in plan["tasks"]:
+        total = len(item["items"])
+        checked = sum(box["done"] for box in item["items"])
+        segments = [s for s in timeline.segments if s["kind"] == "task" and s["task"] == item["id"]]
+        tasks.append(
+            {
+                "id": item["id"],
+                "title": item["title"],
+                "state": "done" if item["id"] in finished else "pending",
+                "checked": checked if show_boxes else None,
+                "total": total,
+                "items": item["items"] if show_boxes else [],
+                "attempts": build_attempts(segments, current, item["id"] in finished, blocked_texts(item["id"])),
+                "seconds": seconds(segments),
+                "interrupted": any(s["interrupted"] for s in segments),
+            }
+        )
+    if phase == "tasks":
+        todo = [t for t in tasks if t["state"] != "done"]
+        if timeline.stopped:
+            for task in todo:
+                if task["id"] == timeline.stopped.get("task"):
+                    task["state"] = "stopped"
+        elif todo:
+            # exec always works on the first unfinished task, so that is the answer when the events
+            # do not name one, or name one that is finished by now.
+            named = [t for t in todo if current and t["id"] == current.get("task")]
+            (named or todo)[0]["state"] = "active"
+    return tasks
+
+
+def is_clean(findings, phase):
+    """Whether nothing goes to the fixer. review-3 only reports minor findings."""
+    serious = findings["critical"] or findings["major"] or findings["failed"]
+    return not serious and (phase == "review-3" or not findings["minor"])
+
+
+def build_reviewer(role, segment, running):
+    result = segment["results"].get(role)
+    if running:
+        state = "running"
+    elif role in segment["results"]:
+        state = "failed" if result is None else "done"
+    else:
+        state = "unknown"
+    return {"role": role, "state": state, "findings": result}
+
+
+def build_rounds(phase, log, timeline):
+    rounds = {}
+
+    def entry(number):
+        return rounds.setdefault(
+            number,
+            {"round": number, "state": "fixed", "reviewers": [], "findings": None, "seconds": None, "fixer_seconds": None},
+        )
+
+    current = timeline.current
+    segments = [s for s in timeline.segments if s["phase"] == phase and s["kind"] in ("review", "fixer")]
+    for segment in segments:
+        item = entry(segment["round"])
+        if segment["kind"] == "review":
+            item["reviewers"] = [build_reviewer(role, segment, segment is current) for role in segment["reviewers"]]
+            item["findings"] = segment["findings"]
+            if segment["findings"]:
+                item["state"] = "clean" if is_clean(segment["findings"], phase) else "findings"
+            else:
+                item["state"] = "reviewing" if segment is current else "unknown"
+        else:
+            item["state"] = "fixing" if segment is current else "unknown" if segment["interrupted"] else "fixed"
+    for number, item in rounds.items():
+        for kind, key in (("review", "seconds"), ("fixer", "fixer_seconds")):
+            item[key] = seconds([s for s in segments if s["round"] == number and s["kind"] == kind])
+    for section in log["sections"]:
+        if section["kind"] == "review" and section["phase"] == phase and section["round"] not in rounds:
+            # Without events only a logged round is known, and a fixer is what usually logs one.
+            entry(section["round"])["state"] = "fixed" if section["fixer"] else "reviewed"
+    return [rounds[n] for n in sorted(rounds)]
+
+
+def build_stages(phase, status, log, timeline):
+    position = STAGES.index(phase)
+    stages = []
+    for index, name in enumerate(STAGES):
+        if index < position or phase == "done":
+            state = "done"
+        elif index == position:
+            state = "stopped" if status == "stopped" else "active"
+        else:
+            state = "pending"
+        segments = [s for s in timeline.segments if s["kind"] == "stage" and s["phase"] == name]
+        stage = {
+            "name": name,
+            "state": state,
+            "seconds": seconds(segments),
+            "interrupted": any(s["interrupted"] for s in segments),
+        }
+        if name.startswith("review-"):
+            stage["rounds"] = build_rounds(name, log, timeline)
+        stages.append(stage)
+    return stages
+
+
+def build_now(phase, status, tasks, timeline):
+    """What the run is doing, in terms the page can put into words."""
+    if status == "done":
+        return {"kind": "done"}
+    if status == "stopped":
+        return {"kind": "stopped", "phase": phase, "task": timeline.stopped.get("task")}
+    if phase == "tasks":
+        for index, task in enumerate(tasks):
+            if task["state"] == "active":
+                current = timeline.current
+                if not current or current.get("task") != task["id"]:
+                    current = None
+                return {
+                    "kind": "task",
+                    "task": task["id"],
+                    "title": task["title"],
+                    "position": index + 1,
+                    "of": len(tasks),
+                    "attempt": current["attempt"] if current else None,
+                    "since": current["start"] if current else None,
+                }
+        return {"kind": "between", "phase": phase}
+    current = timeline.current
+    if current and current["kind"] in ("review", "fixer"):
+        return {
+            "kind": current["kind"],
+            "phase": phase,
+            "round": current["round"],
+            "reviewers": len(current.get("reviewers") or []),
+            "since": current["start"],
+        }
+    return {"kind": "between", "phase": phase}
+
+
+def changed_files(work_dir, since):
+    """Files in the working tree touched since the run began: what a task is editing right now."""
+    status = git(work_dir, "status", "--porcelain=v1", "-z", "--untracked-files=all")
+    if status is None:
+        return []
+    files, entries = [], iter(status.split("\0"))
+    for entry in entries:
+        if len(entry) < 4:
+            continue
+        if entry[0] in "RC":
+            next(entries, None)
+        when = mtime(os.path.join(work_dir, entry[3:]))
+        if when is None or since is None or when >= since:
+            files.append({"path": entry[3:], "status": entry[:2].strip(), "mtime": when})
+    files.sort(key=lambda f: f["mtime"] or 0, reverse=True)
+    return files[:MAX_CHANGED]
+
+
+def run_commits(repo, setup):
+    """Commits on the run's branch, newest first. Empty once the branch is merged or deleted."""
+    branch, default = setup.get("branch"), setup.get("default_branch")
+    if not branch or not default:
+        return []
+    ref = "refs/heads/" + branch
+    for base in ("refs/remotes/origin/" + default, "refs/heads/" + default):
+        out = git(repo, "log", "-n", str(MAX_COMMITS), "--format=%h%x1f%ct%x1f%s", base + ".." + ref, "--")
+        if out is not None:
+            rows = [line.split("\x1f", 2) for line in out.splitlines()]
+            return [{"hash": r[0], "ts": int(r[1]), "subject": r[2]} for r in rows if len(r) == 3]
+    return []
+
+
+def run_id(log_path):
+    return hashlib.sha256(log_path.encode("utf-8", "surrogateescape")).hexdigest()[:12]
+
+
+def load_run(log_path, now=None, detail=True):
+    """Everything known about one run, or None if its log is gone or not a drive log.
+
+    git is only asked when detail is set, and for changed files only while the run is unfinished.
+    """
+    now = time.time() if now is None else now
+    text = read_text(log_path)
+    if text is None:
+        return None
+    log = parse_log(text)
+    setup = log["setup"]
+    phase = setup.get("phase")
+    if phase not in PHASES:
+        return None
+    prefix = log_path[: -len(".progress.md")]
+    events = parse_events(read_text(prefix + ".events.jsonl") or "")
+    timeline = Timeline(events)
+    if timeline.phase != phase:
+        # The log decides: resume follows its phase: line, and a phase call can be missed.
+        timeline.stopped = None
+    plan = load_plan(log_path, setup, log["sections"])
+
+    status = "done" if phase == "done" else "stopped" if timeline.stopped else "running"
+    finished = finished_tasks(plan, log, phase)
+    timeline.settle(phase, finished, now)
+    tasks = build_tasks(plan, log, timeline, phase, finished)
+    stages = build_stages(phase, status, log, timeline)
+    for note, named, superseded in log["blocked"]:
+        note["resolved"] = phase != "tasks" or (note["task"] in finished if named else superseded)
+
+    log_time = mtime(log_path)
+    started = events[0]["ts"] if events else mtime(prefix + ".plan.md")
+    ended = None
+    if status == "done":
+        done = [e["ts"] for e in events if e["event"] == "phase" and e["phase"] == "done"]
+        ended = done[-1] if done else log_time
+
+    # drive keeps its log in <git common dir>/drive.
+    common_dir = os.path.dirname(os.path.dirname(log_path))
+    repo_path = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else common_dir
+    work_dir = setup.get("work_dir") or repo_path
+    commits, changed = [], []
+    if detail:
+        commits = run_commits(common_dir, setup)
+        if status != "done" and os.path.isdir(work_dir):
+            changed = changed_files(work_dir, started)
+
+    activity = [("log", log_time)]
+    if plan["source"] == "plan":
+        activity.append(("plan", mtime(plan["path"])))
+    if events:
+        activity.append(("event", events[-1]["ts"]))
+    if commits:
+        activity.append(("commit", commits[0]["ts"]))
+    if changed:
+        activity.append(("file", changed[0]["mtime"]))
+    source, last = max(((s, t) for s, t in activity if t is not None), key=lambda a: a[1], default=(None, None))
+
+    stem = os.path.basename(prefix)
+    return {
+        "id": run_id(log_path),
+        "stem": stem,
+        "title": plan["title"] or stem,
+        "repo": os.path.basename(repo_path),
+        "work_dir": work_dir,
+        "branch": setup.get("branch"),
+        "ticket": None if setup.get("ticket") in (None, "", "none") else setup["ticket"],
+        "phase": phase,
+        "status": status,
+        "has_events": bool(events),
+        "generated": now,
+        "started": started,
+        "ended": ended,
+        "last_activity": {"ts": last, "source": source},
+        # Without git a busy task looks silent, so a summary makes no claim.
+        "quiet": status == "running" and last is not None and now - last >= QUIET_AFTER if detail else None,
+        "now": build_now(phase, status, tasks, timeline),
+        "stages": stages,
+        "tasks": tasks,
+        "notes": log["notes"],
+        "commits": commits,
+        "changed": changed,
+        "plan_path": plan["path"],
+        "log_path": log_path,
+    }
+
+
+# --- finding runs ----------------------------------------------------------------------------
+
+
+def common_dir_of(path):
+    """The git directory shared by all worktrees of the repository at path."""
+    dot_git = os.path.join(path, ".git")
+    if os.path.isdir(dot_git):
+        return os.path.realpath(dot_git)
+    out = git(path, "rev-parse", "--git-common-dir")
+    return os.path.realpath(os.path.join(path, out.rstrip("\n"))) if out else None
+
+
+def find_repos(roots):
+    """Common git directories at or below roots, plus the one a root is inside of. Does not look for
+    repositories inside repositories."""
+    found = set()
+
+    def walk(path, depth):
+        if os.path.exists(os.path.join(path, ".git")):
+            common = common_dir_of(path)
+            if common:
+                found.add(common)
+            return
+        if depth >= SCAN_DEPTH:
+            return
+        try:
+            with os.scandir(path) as entries:
+                below = [e.path for e in entries if e.name[0] != "." and e.name not in SCAN_SKIP and e.is_dir(follow_symlinks=False)]
+        except OSError:
+            return
+        for child in below:
+            walk(child, depth + 1)
+
+    for root in roots:
+        root = os.path.realpath(root)
+        around = common_dir_of(root)
+        if around:
+            found.add(around)
+        # Still look below: with a home directory kept in git, ~/code is inside a repository too.
+        walk(root, 0)
+    return found
+
+
+def list_logs(repos):
+    logs = []
+    for repo in repos:
+        folder = os.path.join(repo, "drive")
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        logs += [os.path.join(folder, n) for n in names if n.endswith(".progress.md") and n != ".progress.md"]
+    return sorted(logs)
+
+
+def find_logs(roots):
+    return list_logs(find_repos(roots))
+
+
+def default_roots():
+    top = git(os.getcwd(), "rev-parse", "--show-toplevel")
+    return [top.rstrip("\n") if top else os.getcwd()]
+
+
+def sort_runs(runs):
+    """Unfinished first, then the most recently active."""
+    return sorted(runs, key=lambda r: (r["status"] == "done", -(r["last_activity"]["ts"] or 0)))
+
+
+# --- serving ---------------------------------------------------------------------------------
+
+
+class Store:
+    """The runs, as the page asks for them. Answers are kept for a moment so that several open tabs
+    cost no more than one."""
+
+    def __init__(self, roots):
+        self.roots = roots
+        self.repos = find_repos(roots)
+        self._lock = threading.Lock()
+        self._cache = {}
+
+    def rescan_forever(self):
+        while True:
+            time.sleep(RESCAN_EVERY)
+            self.repos = find_repos(self.roots)
+
+    def _cached(self, key, compute):
+        with self._lock:
+            entry = self._cache.get(key)
+            if entry is None or time.monotonic() - entry[0] >= CACHE_FOR:
+                entry = self._cache[key] = (time.monotonic(), compute())
+            return entry[1]
+
+    def summary(self):
+        return self._cached("summary", self._summary)
+
+    def _summary(self):
+        runs = [load_run(log, detail=False) for log in list_logs(self.repos)]
+        keys = ("id", "title", "repo", "ticket", "phase", "status", "last_activity", "now")
+        return {
+            "generated": time.time(),
+            "roots": self.roots,
+            "runs": [{k: run[k] for k in keys} for run in sort_runs([r for r in runs if r])],
+        }
+
+    def run(self, wanted):
+        """The run with this id, or None. The id only selects from the logs found, it is never a path."""
+        log = next((path for path in list_logs(self.repos) if run_id(path) == wanted), None)
+        return self._cached(log, lambda: load_run(log)) if log else None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "drive-dash"
+    sys_version = ""
+
+    def do_GET(self):
+        # Another site can point its own name at 127.0.0.1 and read answers as same-origin.
+        port = self.server.server_address[1]
+        if self.headers.get("Host") not in ("127.0.0.1:%d" % port, "localhost:%d" % port):
+            return self._send(403, "text/plain", b"wrong host\n")
+        path = self.path.partition("?")[0]
+        if path == "/":
+            return self._page()
+        if path == "/api/runs":
+            return self._json(self.server.store.summary())
+        if path.startswith("/api/runs/"):
+            run = self.server.store.run(path[len("/api/runs/"):])
+            if run:
+                return self._json(run)
+        return self._send(404, "text/plain", b"not found\n")
+
+    def _page(self):
+        text = read_text(PAGE)
+        if text is None:
+            return self._send(500, "text/plain", b"drive-dash.html is missing\n")
+        nonce = secrets.token_urlsafe(16)
+        policy = (
+            "default-src 'none'; connect-src 'self'; img-src data:; style-src 'unsafe-inline'; "
+            "script-src 'nonce-%s'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" % nonce
+        )
+        body = text.replace("__NONCE__", nonce).encode("utf-8")
+        self._send(200, "text/html; charset=utf-8", body, {"Content-Security-Policy": policy})
+
+    def _json(self, value):
+        self._send(200, "application/json", json.dumps(value).encode("utf-8"))
+
+    def _send(self, status, kind, body, headers=None):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, port, store):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.store = store
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
+def serve(roots, port, open_page):
+    try:
+        server = Server(port, Store(roots))
+    except OSError as error:
+        sys.exit("drive-dash: cannot listen on port %d (%s). Already running? Open http://127.0.0.1:%d/ or choose another --port."
+            % (port, error.strerror, port))
+    threading.Thread(target=server.store.rescan_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/" % server.server_address[1]
+    print("drive-dash: %s (Ctrl-C stops it)" % url, flush=True)
+    if open_page:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        server.server_close()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="drive-dash", description="Live view of drive exec runs.")
+    parser.add_argument("paths", nargs="*", metavar="PATH", help="repository, or a directory with repositories below it")
+    parser.add_argument("--json", action="store_true", help="print all runs as JSON and exit")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="default: %(default)s")
+    parser.add_argument("--open", action="store_true", help="open the page in the browser")
+    args = parser.parse_args(argv)
+    if not 0 <= args.port <= 65535:
+        parser.error("not a port: %d" % args.port)
+    for path in args.paths:
+        if not os.path.isdir(path):
+            parser.error("not a directory: " + path)
+    roots = [os.path.realpath(p) for p in args.paths] or default_roots()
+    if not args.json:
+        serve(roots, args.port, args.open)
+        return 0
+    runs = [load_run(log) for log in find_logs(roots)]
+    json.dump(sort_runs([r for r in runs if r]), sys.stdout, indent=2, ensure_ascii=False)
+    print()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
