@@ -11,7 +11,7 @@ filter, soften or dismiss findings.
   one of the review track's forms (`track-review.md`).
 - `CONTEXT`: what the change is supposed to do — the plan path (exec) or the PR/branch/ticket
   description (review track).
-- `PROGRESS_LOG`: the exec progress log, or `none`.
+- `PROGRESS_LOG`: the exec progress log, or `none`. With `none`, skip every event named below.
 
 ## Reviewer prompt
 
@@ -51,7 +51,9 @@ always part of the comprehensive round.
 
 ## Fan-out
 
-Launch all reviewers of a round in parallel, then wait for every result.
+Record `review <round> <role> <role> ...` (*Events* in `exec.md`), then launch all reviewers of the
+round in parallel and wait for every result. Roles are the role file names without `.md`; the
+reviewer without a role file is `general`.
 
 A reviewer **failed** if its output has neither a `CRITICAL:`/`MAJOR:`/`MINOR:` line nor
 `NO ISSUES FOUND`. Re-run a failed reviewer once (sync). If it fails again, note
@@ -74,11 +76,16 @@ Total: <N> findings (<c> critical, <m> major, <n> minor)
 Skip empty severity headings, omit reviewers with no findings, and merge identical file:line +
 issue from several reviewers into one bullet joined with `+`. Show the merged list to the user.
 
+Record the round, clean or not: `findings <c> <m> <n> <role>=<result> ...`. The three counts are
+those of the `Total` line. Each reviewer's result is its own counts before merging, or `failed`:
+`findings 0 2 3 quality=0/2/1 testing=0/1/2 security=0/0/0 documentation=failed`.
+
 ## Exec phases
 
-Before each phase, set `phase:` in the progress log's Setup block, so a resumed run continues
-from there. After every fixer run, show the user its `FIXES:` section, and warn if
-`git status --porcelain` in `WORK_DIR` is not clean.
+Before each phase, record `phase <name>`, which updates the progress log so that a resumed run
+continues from there. Rounds are numbered within a phase: in phase 1 the comprehensive round is 1
+and the re-checks are 2 to 4. Record `fixer` before every fixer run. After it, show the user its
+`FIXES:` section, and warn if `git status --porcelain` in `WORK_DIR` is not clean.
 
 1. **Phase 1 — comprehensive** (`phase: review-1`)
    - Round 1: quality, implementation, testing, simplification, documentation, security. Clean (all `NO ISSUES FOUND`, no failures) → go to phase 2. Otherwise run the

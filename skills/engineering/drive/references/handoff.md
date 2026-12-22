@@ -24,6 +24,11 @@ Gather these without asking:
 ONE **ask** form. Only include fields that apply. In the question text, say that every field
 except `mode` and `commit_plan` matters only when implementing now.
 
+The `mode` question ends with this line, with the real absolute paths filled in. Messages between
+steps can get lost during exec, so the form is where the user learns how to watch the run:
+
+`To watch the run, in another terminal: SKILL_DIR/scripts/drive-dash --open "<repository root>"`
+
 | Field | Type | Default | Shown when |
 |---|---|---|---|
 | `mode` | enum: the values the adapter lists (*Unattended runs*) — always `here` and `later`, plus the unattended handoff where the harness has one | the adapter's default | always |
@@ -83,7 +88,9 @@ that is currently checked out (stay in place instead); `abort` stops here.
      `git status --porcelain -- <plan>` is not empty, commit it now (`git add -- <plan>` then
      `git commit -m "$PLAN_MSG" -- <plan>`).
 6. Create the progress log with its `## Setup` block (format in `exec.md`), `phase: tasks`.
-   `carried:` = the paths from `DIRTY` when `dirty = carry`, else `none`.
+   `carried:` = the paths from `DIRTY` when `dirty = carry`, else `none`. Then record the start of
+   the run: `SKILL_DIR/scripts/drive-event.sh "$LOG_DIR/$STEM.progress.md" phase tasks`. It prints a
+   `Dashboard:` line, for `exec.md`.
 
 ## 5. Start exec
 

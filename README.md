@@ -56,6 +56,7 @@ feature" doesn't trigger two skills (Copilot: `copilot skill disable <name>`).
 - `git`
 - `gh`, authenticated — the review track on PRs, and opening a draft PR after exec
 - `jq` — Claude Code only, to find the revdiff launcher in the plugin registry
+- `python3` 3.9 or later — only for the dashboard
 
 ### Optional integrations
 
@@ -83,6 +84,38 @@ All questions are asked before exec starts; exec itself asks nothing.
   denies every permission prompt.
 - **Claude Code** and **Antigravity**: exec runs in the session. Pick a permission mode that
   allows edits and commands (shift+tab), or prompts will pause it.
+
+### Dashboard
+
+`drive-dash` serves a page that shows a run as it happens: the current stage, the tasks, the
+subagents at work, review rounds with their findings, decisions, backlog items and commits.
+
+Put it on your `PATH` once, from this repository:
+
+```sh
+mkdir -p ~/.local/bin
+ln -s "$PWD/skills/engineering/drive/scripts/drive-dash" ~/.local/bin/drive-dash
+```
+
+| Command | Shows |
+|---|---|
+| `drive-dash --open` | the runs of the current repository, in the browser |
+| `drive-dash --open ~/code` | the runs of every repository below `~/code`; leave it running, new runs show up |
+| `drive-dash --json` | the same data as JSON, without a server |
+
+drive never starts it. The handoff question and the final report both contain the command.
+
+- It only reads, and listens on `127.0.0.1:4711` (`--port` changes that).
+- It covers exec. The interview and the plan review are not shown, and neither are the review and
+  investigate tracks.
+- The reviewers of a round show as running until all of them are back.
+- It cannot see a permission prompt. After 10 minutes without a sign of life it says the run may be
+  waiting for you.
+- Runs from before the dashboard existed show up with less detail: no times per stage, no subagents.
+
+The data comes from the progress log, the plan, git and `<plan>.events.jsonl`, which drive writes
+next to the progress log in `.git/drive/`. In a session that asks before running commands, those
+writes ask too.
 
 ### Plans and branches
 
@@ -123,6 +156,10 @@ must have a `SKILL.md` whose frontmatter is opened and closed by `---` lines, ha
 is lowercase letters, digits and single hyphens, ≤64 characters and matches the directory, and a
 non-empty `description` of ≤1024 bytes. Its tests are in `scripts/test-check-skills.sh`. The
 `check-skills` workflow runs both, plus shellcheck, on every PR.
+
+drive's own scripts have tests too: `bash scripts/test-drive-event.sh` and
+`python3 scripts/test-drive-dash.py`. The dashboard has to run on Python 3.9, which macOS ships
+(`/usr/bin/python3`), with the standard library only. CI runs both files.
 
 ## License
 

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drive</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f6f6f5; --surface: #ffffff; --line: #e2e2df; --track: #d5d5d1;
+  --text: #191919; --muted: #666666;
+  --active: #257de0; --active-soft: #e6f0fc;
+  --good: #0a8a1c; --warning: #fbb315; --warning-soft: #fff5dc;
+  --critical: #c93233; --critical-soft: #fdeaea;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111111; --surface: #191919; --line: #2e2e2e; --track: #444444;
+    --text: #efefef; --muted: #9c9c9c;
+    --active: #519ced; --active-soft: #16283c;
+    --good: #0aac23; --warning-soft: #33290f;
+    --critical: #eb6263; --critical-soft: #3a1c1c;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+h1, h2, p, ol, ul { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h2 { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+code, .path { font-family: var(--mono); font-size: 12px; }
+
+#app { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
+#app:has(.banner) { grid-template-rows: auto 1fr; }
+nav { border-right: 1px solid var(--line); padding: 16px 8px; }
+nav h2 { padding: 0 8px; }
+nav a { display: block; padding: 8px; border-radius: 6px; }
+nav a:hover { background: var(--surface); }
+nav a[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+nav .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+nav .muted { font-size: 12px; }
+main { padding: 24px; min-width: 0; max-width: 1280px; }
+
+.banner { background: var(--critical-soft); padding: 8px 24px; grid-column: 1 / -1; }
+.head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+h1 { font-size: 16px; font-weight: 600; }
+
+.now { margin: 16px 0; padding: 16px 20px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+.now strong { display: block; font-size: 22px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.now.running { background: var(--active-soft); border-color: transparent; }
+.now.quiet { background: var(--warning-soft); border-color: transparent; }
+.now.stopped { background: var(--critical-soft); border-color: transparent; }
+
+.pipeline { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 20px 8px 16px; overflow-x: auto; }
+.stage { flex: 1 1 96px; min-width: 92px; padding: 0 4px; text-align: center; position: relative; }
+.stage.wide { flex-grow: 3; min-width: 180px; }
+/* Each stage draws the line on both sides of its own dot, so stages can differ in width. */
+.stage::before, .stage::after { content: ""; position: absolute; top: 13px; width: 50%; height: 2px; background: var(--track); }
+.stage::before { left: 0; }
+.stage::after { left: 50%; }
+.stage:first-child::before, .stage:last-child::after { display: none; }
+.stage.done::before, .stage.active::before, .stage.stopped::before, .stage.done::after { background: var(--good); }
+.dot { position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 auto 6px; border-radius: 50%; border: 2px solid var(--track); background: var(--surface); color: var(--muted); font-size: 13px; font-weight: 600; }
+.done > .dot { background: var(--good); border-color: var(--good); color: #ffffff; }
+.active > .dot { background: var(--active); border-color: var(--active); color: #ffffff; }
+.stopped > .dot { background: var(--critical); border-color: var(--critical); color: #ffffff; }
+.pending { color: var(--muted); }
+.running .active > .dot { animation: pulse 2s ease-out infinite; }
+@keyframes pulse { from { box-shadow: 0 0 0 0 var(--active); } to { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .running .active > .dot { animation: none; box-shadow: 0 0 0 4px var(--active-soft); } }
+.stage .name { font-weight: 600; }
+.stage .muted { font-size: 12px; }
+.minis { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 6px; }
+.mini { min-width: 22px; padding: 1px 6px; border-radius: 11px; border: 1px solid var(--track); font-size: 12px; font-variant-numeric: tabular-nums; }
+.mini.done { border-color: var(--good); }
+.mini.active { border-color: var(--active); background: var(--active); color: #ffffff; font-weight: 600; }
+.mini.stopped { border-color: var(--critical); background: var(--critical); color: #ffffff; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .mini.active, .active > .dot { color: #111111; } }
+
+.agents { margin-top: 16px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) 24px 150px 24px 150px; gap: 8px; align-items: center; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 8px; }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; overflow-wrap: anywhere; }
+.card b { display: block; font-weight: 600; }
+.card .muted { font-size: 12px; }
+.card.running { border-color: var(--active); background: var(--active-soft); }
+.card.failed { border-color: var(--critical); }
+.card.waiting { color: var(--muted); border-style: dashed; }
+.arrow { text-align: center; color: var(--muted); }
+.roles li { display: grid; grid-template-columns: 20px 120px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.finished > summary { padding: 8px; color: var(--muted); }
+
+.columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; margin-top: 24px; align-items: start; }
+section { margin-bottom: 24px; }
+.rows > li { border-top: 1px solid var(--line); padding: 8px 0; }
+.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary:not(.row)::before { content: "▸ "; color: var(--muted); }
+details[open] > summary:not(.row)::before { content: "▾ "; }
+.icon { text-align: center; font-weight: 700; }
+.icon.done { color: var(--good); } .icon.active { color: var(--active); } .icon.stopped { color: var(--critical); }
+.boxes { margin: 6px 0 2px 28px; }
+.boxes li { display: grid; grid-template-columns: 20px minmax(0, 1fr); overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 400; color: var(--muted); font-size: 12px; }
+th, td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.scroll { overflow-x: auto; }
+.notes summary { padding: 8px 0; border-top: 1px solid var(--line); }
+.notes li { padding: 4px 0 8px; overflow-wrap: anywhere; }
+.blocked { color: var(--critical); font-weight: 600; }
+.list li { display: flex; gap: 8px; justify-content: space-between; padding: 3px 0; }
+.list li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  #app, .columns { grid-template-columns: minmax(0, 1fr); }
+  #app, #app:has(.banner) { grid-template-rows: none; align-content: start; }
+  .flow { grid-template-columns: minmax(0, 1fr); }
+  .arrow { transform: rotate(90deg); }
+  nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 220px; overflow-y: auto; }
+  main { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script nonce="__NONCE__">
+"use strict";
+
+const POLL_MS = 2000;
+const STAGES = {
+  "plan": ["Plan", ""], "handoff": ["Handoff", ""], "tasks": ["Tasks", ""],
+  "review-1": ["Review 1", "full"], "review-2": ["Review 2", "smells"], "review-3": ["Review 3", "final"],
+  "completion": ["Completion", ""], "done": ["Done", ""],
+};
+const ROUND_STATES = {
+  reviewing: "reviewing", findings: "findings", fixing: "fixing", fixed: "fixed", clean: "clean",
+  reviewed: "reviewed", unknown: "result not recorded",
+};
+const ICONS = { done: "✓", active: "▶", stopped: "✕", pending: "○", unknown: "?" };
+const AGENT_ICONS = { done: "done", running: "active", failed: "stopped", waiting: "pending", unknown: "unknown" };
+const FIXER_STATES = { fixing: "running", fixed: "done", clean: "done", unknown: "unknown" };
+
+// Text only ever enters the page as text nodes and attributes, never as markup.
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props || {})) {
+    if (value !== null && value !== undefined && value !== false) node.setAttribute(name, value === true ? "" : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child !== null && child !== undefined && child !== false) node.append(child);
+  }
+  return node;
+}
+
+// Update in place, so that scrolling, selected text, focus and opened details survive a refresh.
+function patch(old, fresh) {
+  if (old.nodeType !== fresh.nodeType || old.nodeName !== fresh.nodeName ||
+      (old.dataset && old.dataset.key !== fresh.dataset.key)) {
+    old.replaceWith(fresh);
+    return;
+  }
+  if (old.nodeType === Node.TEXT_NODE) {
+    if (old.data !== fresh.data) old.data = fresh.data;
+    return;
+  }
+  const mine = name => old.nodeName === "DETAILS" && name === "open";
+  for (const { name } of [...old.attributes]) if (!mine(name) && !fresh.hasAttribute(name)) old.removeAttribute(name);
+  for (const { name, value } of [...fresh.attributes]) {
+    if (!mine(name) && old.getAttribute(name) !== value) old.setAttribute(name, value);
+  }
+  // Children with a data-key are matched by it, so one that appears above does not reset the others.
+  const key = node => node && node.dataset ? node.dataset.key : undefined;
+  const keyed = new Map([...old.children].filter(key).map(node => [key(node), node]));
+  let next = old.firstChild;
+  for (const node of [...fresh.childNodes]) {
+    const match = key(node) ? keyed.get(key(node)) : key(next) ? null : next;
+    if (!match) {
+      old.insertBefore(node, next);
+      continue;
+    }
+    if (match === next) next = next.nextSibling;
+    else old.insertBefore(match, next);
+    patch(match, node);
+  }
+  while (next) {
+    const gone = next;
+    next = next.nextSibling;
+    gone.remove();
+  }
+}
+
+function duration(seconds) {
+  if (seconds === null || seconds === undefined) return "";
+  const s = Math.max(0, Math.round(seconds)), m = Math.floor(s / 60), h = Math.floor(m / 60);
+  if (s < 60) return s + "s";
+  if (m < 60) return m + "m";
+  return h < 48 ? h + "h " + (m % 60) + "m" : Math.floor(h / 24) + "d";
+}
+const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+const stageName = phase => STAGES[phase][0];
+const spent = item => item.seconds === null ? (item.interrupted ? "time unknown" : "") : duration(item.seconds);
+
+function nowText(run) {
+  const now = run.now;
+  switch (now.kind) {
+    case "task": return "Task " + now.task + ": " + now.title;
+    case "review": return stageName(now.phase) + ", round " + now.round + ": " +
+      (now.reviewers ? plural(now.reviewers, "reviewer") + " at work" : "reviewing");
+    case "fixer": return stageName(now.phase) + ", round " + now.round + ": fixing the findings";
+    case "stopped": return now.task ? "Stopped on task " + now.task : "Stopped during " + stageName(now.phase).toLowerCase();
+    case "done": return "Finished";
+  }
+  if (now.phase === "tasks") return "All tasks checked, moving on to review";
+  if (now.phase === "completion") return "Wrapping up: backlog items, plan archive, pull request";
+  return stageName(now.phase) + ": between steps";
+}
+
+function nowDetails(run) {
+  const now = run.now, last = run.last_activity.ts, parts = [];
+  if (now.kind === "task") parts.push(now.position + " of " + now.of);
+  if (now.attempt > 1) parts.push("attempt " + now.attempt);
+  if (now.since) parts.push("running " + duration(run.generated - now.since));
+  if (run.status === "done") {
+    if (run.started && run.ended) parts.push((run.has_events ? "took " : "took about ") + duration(run.ended - run.started));
+    if (run.ended) parts.push(duration(run.generated - run.ended) + " ago");
+  } else if (run.quiet) {
+    parts.push("quiet for " + duration(run.generated - last) + ", may be waiting for you");
+  } else if (last) {
+    parts.push("last activity " + duration(run.generated - last) + " ago");
+  }
+  return parts.join(" · ");
+}
+
+function stageView(run, stage) {
+  const [name, about] = STAGES[stage.name];
+  let minis = [];
+  if (stage.name === "tasks") {
+    minis = run.tasks.map(t => el("li", { class: "mini " + t.state, title: "Task " + t.id + ": " + t.title + " (" + t.state + ")" }, t.id));
+  } else if (stage.rounds) {
+    minis = stage.rounds.map(r => {
+      const busy = r.state === "reviewing" || r.state === "fixing";
+      return el("li", { class: "mini " + (busy ? "active" : r.state === "clean" || r.state === "fixed" ? "done" : "") },
+        "R" + r.round + " " + ROUND_STATES[r.state]);
+    });
+  }
+  const note = [about, spent(stage)].filter(Boolean).join(" · ");
+  return el("li", { class: "stage " + stage.state + (stage.name === "tasks" ? " wide" : ""), "aria-current": stage.state === "active" ? "step" : null },
+    el("div", { class: "dot", role: "img", "aria-label": stage.state }, ICONS[stage.state]),
+    el("div", { class: "name" }, name),
+    el("div", { class: "muted" }, note || "\u00a0"),
+    minis.length ? el("ul", { class: "minis" }, minis) : null);
+}
+
+const icon = (name, label) => el("span", { class: "icon " + name, role: "img", "aria-label": label || name }, ICONS[name]);
+const agentIcon = state => icon(AGENT_ICONS[state], state);
+
+function countsText(critical, major, minor) {
+  const parts = [[critical, "critical"], [major, "major"], [minor, "minor"]].filter(p => p[0]).map(p => p.join(" "));
+  return parts.length ? parts.join(", ") : "no issues";
+}
+
+function reviewerText(reviewer) {
+  if (reviewer.findings) return countsText(...reviewer.findings);
+  return { running: "running", failed: "failed", unknown: "result not recorded" }[reviewer.state];
+}
+
+function card(state, title, text) {
+  return el("li", { class: "card " + state, "data-key": title }, el("b", {}, agentIcon(state), " " + title), el("span", { class: "muted" }, text));
+}
+
+// The subagents behind the current step: the workers of a task, or a review round's reviewers and fixer.
+function agentsView(run) {
+  const task = run.tasks.find(t => t.state === "active" || t.state === "stopped");
+  if (task && task.attempts.length) {
+    return el("section", { class: "agents", "data-key": "agents" }, el("h2", {}, "Subagents: task " + task.id),
+      el("ul", { class: "cards" }, task.attempts.map((a, i) => {
+        const time = a.seconds === null ? "time unknown" : duration(a.seconds);
+        const text = a.state === "running" ? "running " + time : [a.state === "failed" ? "failed" : "", time, a.reason].filter(Boolean).join(" · ");
+        const item = card(a.state, "Worker, attempt " + a.attempt, text);
+        item.dataset.key = "attempt" + i;
+        return item;
+      })));
+  }
+  const stage = run.stages.find(s => s.rounds && (s.state === "active" || s.state === "stopped"));
+  const round = stage && stage.rounds[stage.rounds.length - 1];
+  if (!round || !round.reviewers.length) return null;
+  const f = round.findings, fixer = FIXER_STATES[round.state] || "waiting";
+  const fixerText = round.state === "clean" ? "not needed" : fixer === "running" ? "running " + duration(round.fixer_seconds)
+    : fixer === "done" ? duration(round.fixer_seconds) || "done" : fixer === "unknown" ? "not recorded" : "waiting";
+  const findingsState = f ? "done" : round.state === "reviewing" ? "waiting" : "unknown";
+  return el("section", { class: "agents", "data-key": "agents" }, el("h2", {}, "Subagents: " + stageName(stage.name) + ", round " + round.round),
+    el("div", { class: "flow" },
+      el("ul", { class: "cards" }, round.reviewers.map(r => card(r.state, r.role, reviewerText(r)))),
+      el("div", { class: "arrow", "aria-hidden": "true" }, "→"),
+      el("ul", { class: "cards" }, card(findingsState, "Findings", f ? countsText(f.critical, f.major, f.minor) + (f.failed ? ", " + plural(f.failed, "reviewer") + " failed" : "") : findingsState === "waiting" ? "waiting" : "not recorded")),
+      el("div", { class: "arrow", "aria-hidden": "true" }, "→"),
+      el("ul", { class: "cards" }, card(fixer, "Fixer", fixerText))));
+}
+
+function taskView(task) {
+  const last = task.attempts[task.attempts.length - 1];
+  const facts = [last && last.attempt > 1 ? "attempt " + last.attempt : "", task.total && task.checked !== null ? task.checked + "/" + task.total : ""];
+  const row = [
+    icon(task.state),
+    el("span", {}, task.id + ". " + task.title),
+    el("span", { class: "muted num" }, facts.filter(Boolean).join(" · ")),
+    el("span", { class: "muted num" }, spent(task)),
+  ];
+  if (!task.items.length) return el("li", { "data-key": task.id }, el("div", { class: "row" }, row));
+  const open = task.state === "active" || task.state === "stopped";
+  return el("li", { "data-key": task.id + open }, el("details", { open },
+    el("summary", { class: "row" }, row),
+    el("ul", { class: "boxes" }, task.items.map(b => el("li", { class: b.done ? "muted" : "" }, el("span", {}, b.done ? "✓" : "○"), el("span", {}, b.text))))));
+}
+
+function reviewsView(run) {
+  const rows = run.stages.filter(s => s.rounds).flatMap(stage => {
+    if (!stage.rounds.length) {
+      if (stage.state === "pending") return [];
+      const text = stage.state === "active" ? "starting" : run.has_events ? "not recorded" : "no fixes logged";
+      return [el("tr", {}, el("td", {}, stageName(stage.name)), el("td", { colspan: 6, class: "muted" }, text))];
+    }
+    return stage.rounds.flatMap(r => {
+      const f = r.findings || {}, count = n => el("td", { class: "num" }, n === undefined ? "–" : String(n));
+      const row = el("tr", {}, el("td", { class: "num" }, stageName(stage.name) + ", round " + r.round),
+        el("td", {}, ROUND_STATES[r.state] + (f.failed ? ", " + plural(f.failed, "reviewer") + " failed" : "")),
+        count(f.critical), count(f.major), count(f.minor),
+        el("td", { class: "num" }, duration(r.seconds) || "–"), el("td", { class: "num" }, duration(r.fixer_seconds) || "–"));
+      if (!r.reviewers.length) return [row];
+      return [row, el("tr", { "data-key": stage.name + r.round }, el("td", { colspan: 7 }, el("details", {},
+        el("summary", { class: "muted" }, plural(r.reviewers.length, "reviewer")),
+        el("ul", { class: "roles" }, r.reviewers.map(a =>
+          el("li", {}, agentIcon(a.state), el("span", {}, a.role), el("span", { class: "muted" }, reviewerText(a))))))))];
+    });
+  });
+  if (!rows.length) return null;
+  return el("section", { "data-key": "reviews" }, el("h2", {}, "Reviews"), el("div", { class: "scroll" }, el("table", {},
+    el("thead", {}, el("tr", {}, ["Round", "Result", "Critical", "Major", "Minor", "Review", "Fix"].map(h => el("th", { scope: "col" }, h)))),
+    el("tbody", {}, rows))));
+}
+
+function notesView(run) {
+  const retried = n => run.now.kind === "task" && run.now.attempt > 1 && n.task === run.now.task;
+  const open = run.notes.filter(n => n.tag === "blocked" && !n.resolved);
+  const groups = [
+    ["open", "Blocked", open.filter(n => !retried(n))],
+    ["retried", "Failed attempt, now being retried", open.filter(retried)],
+    ["deviation", "Deviations from the plan", run.notes.filter(n => n.tag === "deviation")],
+    ["decision", "Decisions", run.notes.filter(n => n.tag === "decision")],
+    ["backlog", "Backlog", run.notes.filter(n => n.tag === "backlog")],
+    ["resolved", "Blocked, since resolved", run.notes.filter(n => n.tag === "blocked" && n.resolved)],
+  ].filter(g => g[2].length);
+  const where = n => n.task ? "Task " + n.task : n.phase ? stageName(n.phase) : "";
+  return el("section", { class: "notes", "data-key": "notes" }, el("h2", {}, "Log"),
+    groups.length ? groups.map(([key, label, notes]) => el("details", { "data-key": key, open: key === "open" },
+      el("summary", { class: key === "open" ? "blocked" : "" }, label + " (" + notes.length + ")"),
+      el("ul", {}, notes.map(n => el("li", {}, el("span", { class: "muted" }, where(n) ? where(n) + ": " : ""), n.text.replaceAll("**", ""))))))
+      : el("p", { class: "muted" }, "Nothing noted yet."));
+}
+
+function listView(key, title, items) {
+  return items.length ? el("section", { "data-key": key }, el("h2", {}, title), el("ul", { class: "list" }, items)) : null;
+}
+
+function runView(run) {
+  const mood = run.quiet ? "quiet" : run.status;
+  const ago = ts => ts ? duration(run.generated - ts) + " ago" : "deleted";
+  return el("main", { class: run.quiet || run.stale ? "" : run.status, "data-key": run.id },
+    el("div", { class: "head" }, el("h1", {}, run.title),
+      el("span", { class: "muted" }, [run.repo, run.ticket, run.branch].filter(Boolean).join(" · "))),
+    el("div", { class: "now " + mood }, el("strong", {}, nowText(run)), el("span", {}, nowDetails(run))),
+    el("ol", { class: "pipeline", "aria-label": "Process" }, run.stages.map(s => stageView(run, s))),
+    agentsView(run),
+    el("div", { class: "columns" },
+      el("div", {},
+        el("section", { "data-key": "tasks" }, el("h2", {}, "Tasks"),
+          run.tasks.length ? el("ol", { class: "rows" }, run.tasks.map(taskView)) : el("p", { class: "muted" }, "The plan file was not found.")),
+        reviewsView(run)),
+      el("div", {},
+        listView("changed", "Uncommitted files", run.changed.map(f =>
+          el("li", {}, el("span", { class: "path" }, f.path), el("span", { class: "muted num" }, ago(f.mtime))))),
+        notesView(run),
+        listView("commits", "Commits", run.commits.map(c =>
+          el("li", {}, el("span", {}, el("code", { class: "muted" }, c.hash), " " + c.subject), el("span", { class: "muted num" }, ago(c.ts))))))));
+}
+
+function navView(data, selected) {
+  const finished = data.runs.filter(r => r.status === "done");
+  const inside = finished.some(r => r.id === selected);
+  return el("nav", { "aria-label": "Runs", "data-key": "nav" }, el("h2", {}, "drive runs"),
+    data.runs.filter(r => r.status !== "done").map(r => navItem(data, r, selected)),
+    finished.length ? el("details", { class: "finished", "data-key": "finished" + inside, open: inside },
+      el("summary", {}, "Finished (" + finished.length + ")"), finished.map(r => navItem(data, r, selected))) : null);
+}
+
+function navItem(data, run, selected) {
+  const running = run.status === "running", last = run.last_activity.ts;
+  const state = running ? stageName(run.phase) : run.status;
+  return el("a", { href: "#" + run.id, "data-key": run.id, "aria-current": run.id === selected ? "page" : null },
+    el("div", { class: "title" }, icon(running ? "active" : run.status, run.status), " " + run.title),
+    el("div", { class: "muted" }, [run.repo, state, last ? duration(data.generated - last) + " ago" : ""].filter(Boolean).join(" · ")));
+}
+
+const app = document.getElementById("app");
+let lastSeen = null;
+
+function show(...children) {
+  patch(app, el("div", { id: "app" }, children));
+}
+
+async function get(path) {
+  const response = await fetch(path, { signal: AbortSignal.timeout(15000) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(path + ": " + response.status);
+  return response.json();
+}
+
+let latest = 0;
+async function refresh() {
+  const ticket = ++latest;
+  try {
+    const data = await get("/api/runs");
+    const wanted = location.hash.slice(1);
+    // Without a choice, follow the first run: unfinished ones come first.
+    const chosen = data.runs.find(r => r.id === wanted) || data.runs[0];
+    const run = chosen && await get("/api/runs/" + chosen.id);
+    if (ticket !== latest) return;
+    lastSeen = [data, run];
+    document.title = run ? nowText(run) + " – drive" : "drive";
+    show(null, navView(data, run && run.id), run ? runView(run) : el("main", { "data-key": "empty" },
+      el("h1", {}, "No drive runs yet"),
+      el("p", { class: "muted" }, "A run shows up here when drive starts implementing a plan. Looking in " + data.roots.join(", ") + ".")));
+  } catch (error) {
+    if (ticket !== latest) return;
+    document.title = "Not updating – drive";
+    const banner = el("div", { class: "banner", role: "alert", "data-key": "banner" }, "Not updating: drive-dash does not answer. " +
+      (lastSeen ? "This is the state from " + new Date(lastSeen[0].generated * 1000).toLocaleTimeString() + "." : ""));
+    const [data, run] = lastSeen || [];
+    show(banner, data && navView(data, run && run.id), run && runView(Object.assign({}, run, { stale: true })));
+  }
+}
+
+async function poll() {
+  await refresh();
+  setTimeout(poll, POLL_MS);
+}
+addEventListener("hashchange", refresh);
+poll();
+</script>
+</body>
+</html>

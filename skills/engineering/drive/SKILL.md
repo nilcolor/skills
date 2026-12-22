@@ -56,6 +56,8 @@ Load a reference only when its phase starts:
 | `references/track-review.md` | code review track |
 | `references/track-investigate.md` | investigation track |
 | `references/prompts/*.md`, `references/agents/*.md` | subagent prompt templates |
+| `scripts/drive-event.sh` | records the transitions of an exec run (*Events* in `exec.md`) |
+| `scripts/drive-dash` | the user's live view of exec runs; drive only prints the command for it |
 
 ## Route the request
 

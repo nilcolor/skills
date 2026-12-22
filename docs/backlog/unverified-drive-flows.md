@@ -17,5 +17,9 @@ on a PR, and Copilot headless exec. These ship to the team without ever having r
 - investigate track
 - review track `fix` / `post`
 - ➕ task insertion during exec
+- the dashboard events (`drive-event.sh`) in Copilot, and in any harness for a run that ends in `stopped`, a reviewer
+  that fails twice and worktree mode. Verified in Claude Code and Antigravity on a scratch plan with one retry
+  (2026-12-22)
+- the dashboard command in the real handoff dialog: only checked by having Claude Code print the form
 
 The first real-ticket run in Copilot covers the first group. Delete each bullet once it has run cleanly.

@@ -79,7 +79,7 @@ missing test elsewhere, doc gap). Do not fix it:
 - [backlog] **<short title>** — where: `file:line` — what: <problem + evidence> — why it matters: <impact> — next step: <suggestion>
 
 If you cannot make validation pass after reasonable attempts: do not commit broken code, leave the
-section's checkboxes as "[ ]", log "- [blocked] <reason>" to PROGRESS_LOG, and report what failed.
+section's checkboxes as "[ ]", log "- [blocked] task <n>: <reason>" to PROGRESS_LOG, and report what failed.
 
 Your final answer: the task number, done/blocked, the commit hash, and one line per decision,
 deviation or backlog item.
