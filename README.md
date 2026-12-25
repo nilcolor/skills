@@ -11,15 +11,18 @@ skills/<category>/<skill>/SKILL.md
 |---|---|---|
 | [`drive`](skills/engineering/drive/SKILL.md) | engineering | Plan → plan review → execute with subagents and multi-phase code review. Also resumes a plan, reviews code (branch, PR, uncommitted changes) and investigates issues. |
 | [`backlog`](skills/engineering/backlog/SKILL.md) | engineering | Deferred-work items in `docs/backlog/`, one file per item: add, list, triage, fix or drop. drive files its out-of-scope findings here. |
+| [`handoff`](skills/engineering/handoff/SKILL.md) | engineering | Writes down what only the current session knows, in `docs/handoffs/`, and prints a prompt that resumes the work in any agent. |
 
 ## Supported harnesses
 
 - **GitHub Copilot CLI**
 - **Claude Code**
 - **Antigravity CLI** (`agy`)
+- **Codex CLI** — `handoff` only
 
-A skill picks its harness at load time and reads the matching adapter under
-`references/harness/`. Anywhere else it says it is unsupported and stops.
+drive picks its harness at load time and reads the matching adapter under
+`references/harness/`. Anywhere else it says it is unsupported and stops. handoff needs nothing
+harness-specific, so it has no adapters.
 
 ## Install
 
@@ -31,7 +34,7 @@ git clone https://github.com/nilcolor/skills.git ~/code/skills
 cd ~/code/skills
 
 mkdir -p ~/.copilot/skills ~/.claude/skills ~/.gemini/config/skills
-for s in drive backlog; do
+for s in drive backlog handoff; do
   ln -s "$PWD/skills/engineering/$s" ~/.copilot/skills/$s          # GitHub Copilot CLI
   ln -s "$PWD/skills/engineering/$s" ~/.claude/skills/$s           # Claude Code
   ln -s "$PWD/skills/engineering/$s" ~/.gemini/config/skills/$s    # Antigravity CLI
@@ -48,6 +51,13 @@ Check they loaded:
 
 If you used older planning skills that cover the same ground, disable them so "plan this
 feature" doesn't trigger two skills (Copilot: `copilot skill disable <name>`).
+
+### Codex
+
+```sh
+mkdir -p ~/.agents/skills
+ln -s "$PWD/skills/engineering/handoff" ~/.agents/skills/handoff
+```
 
 ## drive
 
@@ -145,6 +155,18 @@ real tickets to cost more.
 New items are written in the current checkout and never committed: they show up as untracked
 files, so you decide where they land. The skill commits only when you ask. A fix deletes its item
 in the same commit.
+
+## handoff
+
+| You say | What happens |
+|---|---|
+| `/handoff` | writes `docs/handoffs/YYYYMMDD-HHMM-<slug>.md` and prints the prompt for the next session |
+| `/handoff finish the CSV writer` | the same, with the content chosen for that next step |
+
+In Codex it is `$handoff`. It runs only when you call it by name.
+
+The file is left uncommitted; commit it, ignore it or delete it once the work is picked up. It is
+written without secrets and personal data, but read it before you share it.
 
 ## Contributing
 
